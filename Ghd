@@ -1,0 +1,1775 @@
+-- ماهر هاب | Steal Panel + Sphinx Settings Hub (ID 94583302409779) + Overhead Fruit Scanner & Clean UI
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPack = game:GetService("StarterPack")
+local VirtualUser = game:GetService("VirtualUser")
+local Lighting = game:GetService("Lighting")
+local UserInputService = game:GetService("UserInputService")
+local InsertService = game:GetService("InsertService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local CUSTOM_SETTINGS_ASSET_ID = "94583302409779"
+
+for _, name in ipairs({ "MaherHub_Legendary", "MaherHub_SphinxSettings", "MaherHub_DelayOverlay" }) do
+	local old = playerGui:FindFirstChild(name)
+	if old then old:Destroy() end
+end
+
+local Config = {
+	MaxZones = 30,
+	ClusterRadius = 130,
+	MaxHitsPerTree = 160,
+	ArriveDist = 6.5,
+	FlyHeight = 24,
+	TrainArriveDist = 2.8,
+	FeedArriveDist = 4.2,
+	ScanInterval = 1.2,
+	AxeKeywords = { "axe", "hatchet", "saw", "chainsaw", "chop", "pick", "فأس" },
+	StickKeywords = { "stick", "bat", "club", "wand", "staff", "cane", "hammer", "glove", "punch", "عصا", "مضرب" },
+	TrainToolKeywords = { "bat", "glove", "fist", "punch", "stick", "club", "hammer", "axe", "train", "مضرب", "فأس" },
+	FruitKeywords = {
+		"fruit", "berry", "strawberry", "apple", "banana", "melon", "watermelon",
+		"grape", "peach", "pear", "cherry", "mango", "starfruit", "pepper", "crop",
+		"food", "feed", "snack", "giant", "فاكهة", "فواكه", "فراولة", "تفاح", "موز"
+	},
+	EggTargetKeywords = { "egg", "hatch", "incubator", "nest", "pedestal", "stand", "slot", "feed", "بيض", "بيضة", "فقس" },
+	EggBlockedKeywords = { "shop", "robux", "bundle", "leader", "spawn", "lobby", "sign" },
+	FeedRemoteKeywords = { "feed", "egg", "fruit", "nourish", "eat", "give", "apply", "طعام", "إطعام", "بيض" },
+	TrainTargetKeywords = { "training", "train", "dummy", "log", "wood", "target", "bag", "punch", "doll", "plank", "خشب", "تدريب" },
+	TrainBlockedKeywords = { "shop", "gui", "ui", "button", "sign", "leaderboard", "spawn", "lobby", "egg", "pet", "fence", "wall" },
+	TrainRemoteKeywords = { "train", "bathit", "batswing", "swing", "hit", "punch", "damage", "dmg", "dummy", "log", "mult", "boost", "collect", "slot" },
+	BoostKeywords = {
+		"x1.1", "x1.2", "x1.3", "x1.4", "x1.5", "x1.7", "x1.8", "x1.9", "x5",
+		"1.1x", "1.2x", "1.3x", "1.4x", "1.5x", "1.7x", "1.8x", "1.9x", "5x",
+		"x2", "x3", "x4", "x6", "x8", "x10",
+		"2x", "3x", "4x", "6x", "8x", "10x",
+		"boost", "double", "bonus", "power", "xp", "mult", "multiplier",
+		"fever", "claim", "collect", "redeem", "upgrade", "speed", "train",
+		"تعزيز", "مضاعف", "خبرة", "دبل", "تدبيل", "جمع"
+	},
+	BoostBlocked = { "shop", "buy", "robux", "bundle", "christmas", "close", "exit", "cancel", "settings", "index", "maherhub", "القوة" },
+	TrunkNames = { "trunk", "log", "wood", "stem", "base", "hitbox", "core", "root" },
+	OwnerKeys = { "owner", "ownerid", "userid", "player", "plotowner", "creator", "username", "displayname" },
+	HardReject = {
+		"house", "home", "plot", "base", "door", "gate", "wall", "roof",
+		"floor", "fence", "stairs", "shop", "spawn", "lobby", "portal",
+		"sign", "button", "pad", "zone", "terrain", "baseplate", "leaderboard",
+		"tree", "trunk", "leaf", "leaves", "dummy", "npc"
+	},
+	JunkNames = { "part", "meshpart", "unionoperation", "hitbox", "stem", "trunk", "root", "collider" },
+}
+
+local State = {
+	Open = true,
+	Tab = "Steal",
+	Lang = "AR",
+	HiddenAll = false,
+	AutoSteal = false,
+	AutoChop = false,
+	AutoTrain = false,
+	AutoFeed = false,
+	AutoBoost = true,
+	StopTrainingForMutations = false,
+	AntiAFK = true,
+	FPSBoost = false,
+	AutoNoclip = true,
+	InstantPrompt = true,
+	ChopZone = 1,
+	DecoyMode = true,
+	HideRunner = false,
+	EggsMode = "All",
+	SortMode = "Value",
+	Speed = 160,
+	StealCooldown = 30,
+	Busy = false,
+	Stealing = false,
+	Mode = "Idle",
+	ActiveTree = nil,
+	ActiveTrainTarget = nil,
+	ActiveEggTarget = nil,
+	RunId = 0,
+	CancelToken = 0,
+	StealToken = 0,
+	LastToggleClick = 0,
+	LastBoostScan = 0,
+	LastInteract = 0,
+	LastScanTime = 0,
+	CachedTargets = {},
+	AttemptedSteal = {},
+	Skipped = {},
+	Recent = {},
+	EggCooldown = setmetatable({}, { __mode = "k" }),
+	BoostCooldown = setmetatable({}, { __mode = "k" }),
+	Cache = {},
+	CacheZone = nil,
+	CacheTime = 0,
+	ClusterCenter = nil,
+	LastZoneUsed = nil,
+	HomeRoot = nil,
+	HomeScanTime = 0,
+	NoclipConn = nil,
+	RemoteTreeHit = nil,
+	RemoteTreeChop = nil,
+	TrainRemotes = nil,
+	FeedRemotes = nil,
+	SafeZone = nil,
+	SafeZoneCFrame = nil,
+	SafeZonePart = nil,
+	SafeZoneSource = "SignLane",
+	DecoyModel = nil,
+	SavedCameraType = nil,
+	SavedCameraSubject = nil,
+	HiddenSnapshot = {},
+	IsHidden = false,
+	HideLoopConn = nil,
+	InitialBackpackSet = {},
+	EquippedAtStart = nil,
+	Favorites = {},
+	Blacklist = {},
+	ResolvedAssetId = nil,
+	ToolIconCache = {},
+}
+
+local statusLbl, updateButtonsUI, restoreCameraAndState, syncSphinxUI, restartLoop, gui, sphinxGui, rebuildPlayersStealList, rebuildList
+
+local function stripRichText(s)
+	return tostring(s or ""):gsub("<[^>]->", ""):gsub("%s+", " "):match("^%s*(.-)%s*$")
+end
+
+local function extractAssetId(val)
+	local id = tostring(val or ""):match("%d+")
+	return (id and id ~= "" and id ~= "0") and ("rbxassetid://" .. id) or nil
+end
+
+local function resolveImageId(rawId)
+	local cleanId = tostring(rawId or ""):match("%d+")
+	if not cleanId or cleanId == "" or cleanId == "0" then return nil end
+	if State.ResolvedAssetId then return State.ResolvedAssetId end
+	local function scan(obj)
+		if obj:IsA("Decal") or obj:IsA("Texture") then
+			local id = tostring(obj.Texture):match("%d+"); if id then return id end
+		elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+			local id = tostring(obj.Image):match("%d+"); if id then return id end
+		end
+		for _, child in ipairs(obj:GetChildren()) do
+			local found = scan(child); if found then return found end
+		end
+		return nil
+	end
+	local okLoad, model = pcall(function() return InsertService:LoadLocalAsset("rbxassetid://" .. cleanId) end)
+	if not okLoad or not model then okLoad, model = pcall(function() return game:GetObjects("rbxassetid://" .. cleanId)[1] end) end
+	if okLoad and model then
+		local extracted = scan(model); pcall(function() model:Destroy() end)
+		if extracted and extracted ~= "" then State.ResolvedAssetId = extracted; return extracted end
+	end
+	State.ResolvedAssetId = cleanId
+	return cleanId
+end
+
+local function applyButtonImageSafe(btn, assetId)
+	local cleanId = tostring(assetId or ""):match("%d+")
+	if not cleanId or cleanId == "" or cleanId == "0" then return end
+	btn.ImageTransparency, btn.ImageColor3, btn.Image = 0, Color3.new(1, 1, 1), "rbxassetid://" .. cleanId
+	task.spawn(function()
+		local resolved = resolveImageId(cleanId)
+		if not btn or not btn.Parent then return end
+		if resolved and resolved ~= cleanId then btn.Image = "rbxassetid://" .. resolved end
+		task.wait(2.5)
+		if btn and btn.Parent and not btn.IsLoaded then
+			btn.Image = "rbxthumb://type=Asset&id=" .. (resolved or cleanId) .. "&w=150&h=150"
+		end
+	end)
+end
+
+local function setStatus(text) if statusLbl and statusLbl.Parent then statusLbl.Text = tostring(text) end end
+local function isAnyAutoActive() return State.AutoSteal or State.AutoChop or State.AutoTrain or State.AutoFeed end
+local function getChar()
+	local c = player.Character
+	if not c then return nil, nil, nil end
+	return c, c:FindFirstChildOfClass("Humanoid"), c:FindFirstChild("HumanoidRootPart")
+end
+
+-- ===== قفل الملكية =====
+local function matchesMeText(val)
+	if val == nil then return false end
+	local s = string.lower(tostring(val))
+	if s == "" then return false end
+	local pName, dName, uid = string.lower(player.Name), string.lower(player.DisplayName), tostring(player.UserId)
+	return (s == pName) or (dName ~= "" and s == dName) or (s == uid) or (s:find(pName, 1, true) ~= nil) or (dName ~= "" and s:find(dName, 1, true) ~= nil)
+end
+
+local function isOtherPlayerText(val)
+	if val == nil then return false end
+	local s = string.lower(tostring(val))
+	if s == "" or matchesMeText(s) then return false end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			local pn, dn, id = string.lower(plr.Name), string.lower(plr.DisplayName), tostring(plr.UserId)
+			if s == pn or (dn ~= "" and s == dn) or s == id or s:find(pn, 1, true) or (dn ~= "" and s:find(dn, 1, true)) then return true end
+		end
+	end
+	return false
+end
+
+local function inspectContainerOwner(container)
+	if not container or container == Workspace then return "NONE" end
+	if matchesMeText(container.Name) then return "ME" end
+	if isOtherPlayerText(container.Name) then return "OTHER" end
+	local attrs = container:GetAttributes()
+	if attrs then
+		for attrName, attrVal in pairs(attrs) do
+			local al = string.lower(tostring(attrName))
+			for _, key in ipairs(Config.OwnerKeys) do
+				if al:find(key, 1, true) then
+					if matchesMeText(attrVal) then return "ME" end
+					if isOtherPlayerText(attrVal) then return "OTHER" end
+				end
+			end
+		end
+	end
+	return "NONE"
+end
+
+local function getOwnershipStatus(obj)
+	local cur, sawOther = obj, false
+	for _ = 1, 10 do
+		if not cur or cur == Workspace then break end
+		local st = inspectContainerOwner(cur)
+		if st == "ME" then return "ME", cur elseif st == "OTHER" then sawOther = true end
+		cur = cur.Parent
+	end
+	return sawOther and "OTHER" or "NONE", nil
+end
+
+-- ===== Remotes =====
+local function findTreeRemotes(force)
+	if not force and (State.RemoteTreeHit or State.RemoteTreeChop) then return end
+	State.RemoteTreeHit, State.RemoteTreeChop = nil, nil
+	for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+		if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+			if d.Name == "TreeHit" then State.RemoteTreeHit = d end
+			if d.Name == "TreeChop" then State.RemoteTreeChop = d end
+		end
+	end
+end
+
+local function findTrainRemotes(force)
+	if not force and State.TrainRemotes then return State.TrainRemotes end
+	local list = {}
+	for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+		if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+			local n = string.lower(d.Name)
+			for _, kw in ipairs(Config.TrainRemoteKeywords) do if n:find(kw, 1, true) then table.insert(list, d); break end end
+		end
+	end
+	State.TrainRemotes = list
+	return list
+end
+
+local function findFeedRemotes(force)
+	if not force and State.FeedRemotes then return State.FeedRemotes end
+	local list = {}
+	for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+		if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+			local n = string.lower(d.Name)
+			for _, kw in ipairs(Config.FeedRemoteKeywords) do if n:find(kw, 1, true) then table.insert(list, d); break end end
+		end
+	end
+	State.FeedRemotes = list
+	return list
+end
+
+-- ===== حركة / طيران / Noclip =====
+local function cleanupFlight(root)
+	if not root then return end
+	for _, obj in ipairs(root:GetChildren()) do
+		if obj:IsA("BodyVelocity") or obj:IsA("BodyGyro") then pcall(function() obj:Destroy() end) end
+	end
+end
+
+local function setNoclip(on)
+	if State.NoclipConn then State.NoclipConn:Disconnect(); State.NoclipConn = nil end
+	if on and State.AutoNoclip then
+		State.NoclipConn = RunService.Stepped:Connect(function()
+			local c = player.Character
+			if not c then return end
+			for _, p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end end
+		end)
+	end
+end
+
+local function resetMotion()
+	local _, hum, root = getChar()
+	cleanupFlight(root)
+	if root then pcall(function() root.AssemblyLinearVelocity = Vector3.zero; root.AssemblyAngularVelocity = Vector3.zero end) end
+	if hum then pcall(function() hum.PlatformStand = false; hum.AutoRotate = true end) end
+end
+
+local function getRealAnchor(obj)
+	if not obj or not obj.Parent then return nil, nil end
+	if obj:IsA("BasePart") then return obj.Transparency < 0.98 and obj or nil, obj.Position end
+	if obj:IsA("Model") then
+		local bestPart, bestScore = nil, -math.huge
+		for _, d in ipairs(obj:GetDescendants()) do
+			if d:IsA("BasePart") and d.Transparency < 0.98 then
+				local n = string.lower(d.Name)
+				local score = d.Size.X * d.Size.Y * d.Size.Z
+				for _, kw in ipairs(Config.TrunkNames) do if n:find(kw, 1, true) then score += 1e6; break end end
+				if d == obj.PrimaryPart then score += 5e5 end
+				if score > bestScore then bestScore = score; bestPart = d end
+			end
+		end
+		if bestPart then return bestPart, bestPart.Position end
+	end
+	return nil, nil
+end
+
+local function getWoodSidePos(obj, root)
+	local anchor, pos = getRealAnchor(obj)
+	if not anchor or not pos then return nil, nil end
+	local yCenter = pos.Y + (anchor.Size.Y * 0.35)
+	if obj:IsA("Model") then
+		local ok, cf, size = pcall(obj.GetBoundingBox, obj)
+		if ok and cf and size then yCenter = math.max(yCenter, cf.Position.Y + (size.Y * 0.15)) end
+	end
+	local dist = math.clamp(math.max(anchor.Size.X, anchor.Size.Z) * 0.5 + 1.8, 2.2, 4.2)
+	local dir = Vector3.new(1, 0, 0)
+	if root then
+		local flat = Vector3.new(root.Position.X - pos.X, 0, root.Position.Z - pos.Z)
+		if flat.Magnitude > 0.2 then dir = flat.Unit end
+	end
+	return anchor, Vector3.new(pos.X + dir.X * dist, yCenter, pos.Z + dir.Z * dist)
+end
+
+local function isSkipped(obj)
+	local exp = State.Skipped[obj]
+	if not exp then return false end
+	if os.clock() >= exp then State.Skipped[obj] = nil; return false end
+	return true
+end
+
+local function getHP(obj)
+	local hp = obj:GetAttribute("Health") or obj:GetAttribute("HP")
+	if type(hp) == "number" then return hp end
+	local hum = obj:FindFirstChildOfClass("Humanoid")
+	return hum and hum.Health or nil
+end
+
+local function isBroken(obj)
+	if not obj or not obj.Parent or not obj:IsDescendantOf(Workspace) then return true end
+	local hp = getHP(obj)
+	if type(hp) == "number" and hp <= 0 then return true end
+	return getRealAnchor(obj) == nil
+end
+
+-- ===== Full x-Boost =====
+local function isGuiActuallyVisible(guiObj)
+	local cur = guiObj
+	while cur and cur ~= playerGui do
+		if cur:IsA("ScreenGui") and not cur.Enabled then return false end
+		if (cur:IsA("BillboardGui") or cur:IsA("SurfaceGui")) and not cur.Enabled then return false end
+		if cur:IsA("GuiObject") then
+			if not cur.Visible then return false end
+			local sz = cur.AbsoluteSize
+			if sz.X <= 2 or sz.Y <= 2 then return false end
+		end
+		cur = cur.Parent
+	end
+	return true
+end
+
+local function getButtonTextCombo(btn)
+	local parts = { string.lower(btn.Name) }
+	if btn:IsA("TextButton") and btn.Text ~= "" then table.insert(parts, string.lower(btn.Text)) end
+	for _, d in ipairs(btn:GetDescendants()) do
+		if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" then table.insert(parts, string.lower(d.Text)) end
+	end
+	return table.concat(parts, " ")
+end
+
+local function matchesBoostText(txt)
+	local s = string.lower(txt or "")
+	for _, kw in ipairs(Config.BoostKeywords) do if s:find(kw, 1, true) then return true end end
+	return s:match("x%d+%.?%d*") ~= nil or s:match("%d+%.?%d*x") ~= nil
+end
+
+local function fireGuiButtonSignal(btn)
+	local fired = false
+	local signals = {}
+	pcall(function()
+		table.insert(signals, btn.MouseButton1Click); table.insert(signals, btn.Activated)
+		table.insert(signals, btn.MouseButton1Down); table.insert(signals, btn.MouseButton1Up)
+		if btn:IsA("GuiButton") then table.insert(signals, btn.TouchTap) end
+	end)
+	if firesignal then for _, sig in ipairs(signals) do pcall(function() firesignal(sig); fired = true end) end end
+	return fired
+end
+
+local function triggerBoostButtons()
+	if not State.AutoBoost then return end
+	local now = os.clock()
+	if now - State.LastBoostScan < 0.25 then return end
+	State.LastBoostScan = now
+	for _, guiObj in ipairs(playerGui:GetChildren()) do
+		if guiObj:IsA("ScreenGui") and guiObj.Enabled and guiObj.Name ~= "MaherHub_Legendary" and guiObj.Name ~= "MaherHub_SphinxSettings" then
+			for _, d in ipairs(guiObj:GetDescendants()) do
+				if (d:IsA("TextButton") or d:IsA("ImageButton")) and isGuiActuallyVisible(d) and (now - (State.BoostCooldown[d] or 0)) >= 0.2 then
+					local txt = getButtonTextCombo(d)
+					local blocked = false
+					for _, b in ipairs(Config.BoostBlocked) do if txt:find(b, 1, true) then blocked = true; break end end
+					if not blocked and matchesBoostText(txt) and fireGuiButtonSignal(d) then State.BoostCooldown[d] = now end
+				end
+			end
+		end
+	end
+end
+
+-- ===== حاويات المالك / التدريب / إطعام البيض =====
+local function collectCandidateContainers()
+	local containers, seen = {}, {}
+	local function add(obj) if obj and not seen[obj] then seen[obj] = true; table.insert(containers, obj) end end
+	for _, child in ipairs(Workspace:GetChildren()) do
+		if child:IsA("Folder") or child:IsA("Model") then
+			local n = string.lower(child.Name)
+			if n:find("plot", 1, true) or n:find("base", 1, true) or n:find("house", 1, true) or n:find("home", 1, true) or n:find("farm", 1, true) or n:find("zone", 1, true) or n:find("lobby", 1, true) then
+				add(child)
+				for _, sub in ipairs(child:GetChildren()) do if sub:IsA("Folder") or sub:IsA("Model") then add(sub) end end
+			end
+		end
+	end
+	return containers
+end
+
+local function findMyHomeRoot(force)
+	if not force and State.HomeRoot and State.HomeRoot.Parent and (os.clock() - State.HomeScanTime) < 8 then return State.HomeRoot end
+	local _, _, root = getChar()
+	local best, bestDist = nil, math.huge
+	for _, container in ipairs(collectCandidateContainers()) do
+		if inspectContainerOwner(container) == "ME" then
+			local _, pos = getRealAnchor(container)
+			local dist = (pos and root) and (pos - root.Position).Magnitude or 0
+			if dist < bestDist then bestDist = dist; best = container end
+		end
+	end
+	State.HomeRoot, State.HomeScanTime = best, os.clock()
+	return best
+end
+
+local function isPlayerInsideHomeOrBase(plr)
+	local char = plr and plr.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return false end
+	local myHome = findMyHomeRoot(false)
+	for _, container in ipairs(collectCandidateContainers()) do
+		if container ~= myHome then
+			local n = string.lower(container.Name)
+			if n:find("base", 1, true) or n:find("home", 1, true) or n:find("house", 1, true) or n:find("plot", 1, true) then
+				local ok, cf, size = pcall(function()
+					if container:IsA("Model") then return container:GetBoundingBox() end
+					local p = container:FindFirstChildWhichIsA("BasePart", true)
+					return p and p.CFrame or nil, p and p.Size or nil
+				end)
+				if ok and cf and size then
+					local rel = cf:PointToObjectSpace(root.Position)
+					if math.abs(rel.X) <= size.X * 0.55 and math.abs(rel.Z) <= size.Z * 0.55 then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function findMyTrainingWood()
+	local _, _, root = getChar()
+	if not root then return nil, "NoChar" end
+	local myHome = findMyHomeRoot(false)
+	local searchRoots = {}
+	if myHome then table.insert(searchRoots, myHome) end
+	for _, c in ipairs(collectCandidateContainers()) do
+		if c ~= myHome and inspectContainerOwner(c) == "ME" then table.insert(searchRoots, c) end
+	end
+	if #searchRoots == 0 then return nil, "NoHome:" .. player.Name end
+
+	local best, bestScore = nil, math.huge
+	for _, container in ipairs(searchRoots) do
+		for _, obj in ipairs(container:GetDescendants()) do
+			if obj:IsA("Model") or obj:IsA("BasePart") then
+				if getOwnershipStatus(obj) == "OTHER" then continue end
+				local full = string.lower(obj:GetFullName())
+				local blocked = false
+				for _, b in ipairs(Config.TrainBlockedKeywords) do if full:find(b, 1, true) then blocked = true; break end end
+				if blocked then continue end
+				local nameL = string.lower(obj.Name)
+				local matched = false
+				for _, kw in ipairs(Config.TrainTargetKeywords) do if nameL:find(kw, 1, true) then matched = true; break end end
+				if not matched then continue end
+				local anchor, pos = getRealAnchor(obj)
+				if not anchor or not pos then continue end
+				local score = (pos - root.Position).Magnitude - (getOwnershipStatus(obj) == "ME" and 300 or 0)
+				if score < bestScore then bestScore = score; best = { Instance = obj, Position = pos, Name = obj.Name, Anchor = anchor } end
+			end
+		end
+	end
+	return best, (best and "OK" or "NoWoodInMyHome")
+end
+
+local function equipMatchingTool(keywords)
+	local char, hum = getChar()
+	if not char or not hum then return nil end
+	local bp = player:FindFirstChild("Backpack")
+	local function matches(tool)
+		local n = string.lower(tool.Name)
+		for _, kw in ipairs(keywords) do if n:find(kw, 1, true) then return true end end
+		return false
+	end
+	local eq = char:FindFirstChildOfClass("Tool")
+	if eq and matches(eq) then return eq end
+	if bp then
+		for _, t in ipairs(bp:GetChildren()) do
+			if t:IsA("Tool") and matches(t) then pcall(function() hum:EquipTool(t) end); return t end
+		end
+	end
+	return eq
+end
+
+local function hitTrainTarget(targetObj)
+	local eq = equipMatchingTool(Config.TrainToolKeywords) or equipMatchingTool(Config.AxeKeywords)
+	local char, _, root = getChar()
+	if eq and eq.Parent == char then
+		pcall(function() eq:Activate() end)
+		pcall(function() VirtualUser:Button1Down(Vector2.zero, Workspace.CurrentCamera.CFrame) end)
+		task.delay(0.04, function() pcall(function() VirtualUser:Button1Up(Vector2.zero, Workspace.CurrentCamera.CFrame) end) end)
+	end
+	local anchor, pos = getRealAnchor(targetObj)
+	if root and pos then
+		local lookPos = Vector3.new(pos.X, root.Position.Y, pos.Z)
+		if (lookPos - root.Position).Magnitude > 0.1 then pcall(function() root.CFrame = CFrame.lookAt(root.Position, lookPos) end) end
+	end
+	if targetObj then
+		for _, d in ipairs(targetObj:GetDescendants()) do
+			if d:IsA("ProximityPrompt") and d.Enabled and fireproximityprompt then
+				pcall(function() if State.InstantPrompt then d.HoldDuration = 0 end; fireproximityprompt(d) end)
+			elseif d:IsA("ClickDetector") and fireclickdetector then pcall(function() fireclickdetector(d) end)
+			elseif d:IsA("TouchTransmitter") and d.Parent and d.Parent:IsA("BasePart") and firetouchinterest and root then
+				pcall(function() firetouchinterest(root, d.Parent, 0); firetouchinterest(root, d.Parent, 1) end)
+			end
+		end
+	end
+end
+
+local function findFruitTool()
+	for _, src in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
+		if src then
+			for _, t in ipairs(src:GetChildren()) do
+				if t:IsA("Tool") then
+					local n, isAxe = string.lower(t.Name), false
+					for _, kw in ipairs(Config.AxeKeywords) do if n:find(kw, 1, true) then isAxe = true; break end end
+					if not isAxe then for _, kw in ipairs(Config.FruitKeywords) do if n:find(kw, 1, true) then return t end end end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function findFeedableEgg()
+	local _, _, root = getChar()
+	if not root then return nil, "NoChar" end
+	local now, myHome = os.clock(), findMyHomeRoot(false)
+	local searchRoots = myHome and { myHome } or { Workspace }
+	local best, bestScore = nil, math.huge
+	for _, container in ipairs(searchRoots) do
+		for _, obj in ipairs(container:GetDescendants()) do
+			if obj:IsA("Model") or obj:IsA("BasePart") then
+				if (now - (State.EggCooldown[obj] or 0)) < 2.0 or getOwnershipStatus(obj) == "OTHER" then continue end
+				local nameL = string.lower(obj.Name)
+				local matched = false
+				for _, kw in ipairs(Config.EggTargetKeywords) do if nameL:find(kw, 1, true) then matched = true; break end end
+				if not matched then continue end
+				local anchor, pos = getRealAnchor(obj)
+				if not anchor or not pos then continue end
+				local score = (pos - root.Position).Magnitude
+				if score < bestScore then bestScore = score; best = { Instance = obj, Position = pos, Name = obj.Name, Anchor = anchor } end
+			end
+		end
+	end
+	return best, (best and "OK" or "NoFeedableEgg")
+end
+
+local function feedEggTarget(eggObj, fruitTool)
+	local char, hum = getChar()
+	if char and hum and fruitTool and fruitTool.Parent ~= char then pcall(function() hum:EquipTool(fruitTool) end) end
+	if fruitTool and fruitTool.Parent == player.Character then pcall(function() fruitTool:Activate() end) end
+	for _, d in ipairs(eggObj:GetDescendants()) do
+		if d:IsA("ProximityPrompt") and d.Enabled and fireproximityprompt then pcall(function() fireproximityprompt(d) end)
+		elseif d:IsA("ClickDetector") and fireclickdetector then pcall(function() fireclickdetector(d) end) end
+	end
+end
+
+-- ===== Strict Lock Chop =====
+local function getZoneTreesFolder(zone)
+	local lobby = Workspace:FindFirstChild("Lobby")
+	local zones = lobby and lobby:FindFirstChild("TreeZones")
+	local zFolder = zones and zones:FindFirstChild("Zone" .. tostring(zone))
+	if not zFolder then return nil, "NoZone" end
+	local trees = zFolder:FindFirstChild("Trees")
+	return trees or zFolder, trees and "Trees" or "ZoneFolder"
+end
+
+local function refreshZoneCache(zone)
+	local list, folder, tag = {}, getZoneTreesFolder(zone)
+	if folder then
+		for _, obj in ipairs(folder:GetChildren()) do
+			if obj:IsA("Model") or obj:IsA("BasePart") then
+				local nameL = string.lower(obj.Name)
+				if not (nameL:find("spot", 1, true) or nameL:find("christmas", 1, true) or nameL:find("xmas", 1, true)) then table.insert(list, obj) end
+			end
+		end
+	end
+	State.Cache, State.CacheZone, State.CacheTime = list, zone, os.clock()
+	return tag
+end
+
+local function findBestTreeInZone(zone)
+	local _, _, root = getChar()
+	if not root then return nil, 0, "NoRoot" end
+	local tag = "Cache"
+	if State.CacheZone ~= zone or (os.clock() - State.CacheTime) > 1.2 or #State.Cache == 0 then tag = refreshZoneCache(zone) end
+	local now = os.clock()
+	local center = (State.LastZoneUsed == zone and State.ClusterCenter) or root.Position
+	local best, bestScore, count = nil, math.huge, 0
+	for _, obj in ipairs(State.Cache) do
+		if not isSkipped(obj) and not isBroken(obj) then
+			local anchor, pos = getRealAnchor(obj)
+			if anchor and pos then
+				count += 1
+				local score = (root.Position - pos).Magnitude + ((center - pos).Magnitude * 0.35) + ((center - pos).Magnitude <= Config.ClusterRadius and -120 or 0) + ((State.Recent[obj] and State.Recent[obj] > now) and 300 or 0)
+				if score < bestScore then bestScore = score; best = { Instance = obj, Position = pos, Name = obj.Name } end
+			end
+		end
+	end
+	return best, count, tag
+end
+
+local function ensureFlight(root, hum)
+	local bv = root:FindFirstChild("MaherChopBV") or Instance.new("BodyVelocity")
+	bv.Name, bv.MaxForce, bv.Parent = "MaherChopBV", Vector3.new(1e5, 1e5, 1e5), root
+	local bg = root:FindFirstChild("MaherChopBG") or Instance.new("BodyGyro")
+	bg.Name, bg.MaxTorque, bg.P, bg.Parent = "MaherChopBG", Vector3.new(1e5, 1e5, 1e5), 5500, root
+	if hum and not hum.PlatformStand then pcall(function() hum.PlatformStand = true end) end
+	return bv, bg
+end
+
+local function flyToGoal(goalFn, speed, timeout, arriveDist, runId, token, stopWhen, isSteal)
+	local char, hum, root = getChar()
+	if not char or not hum or not root then return false end
+	local bv, bg = ensureFlight(root, hum)
+	local elapsed, spd = 0, math.clamp(tonumber(speed) or State.Speed, 1, 500)
+	while (isSteal and token == State.StealToken or (not isSteal and token == State.CancelToken)) and elapsed < timeout do
+		if not isSteal and runId and runId ~= State.RunId then return false end
+		if stopWhen and stopWhen() then bv.Velocity = Vector3.zero; return true end
+		local dt = RunService.Heartbeat:Wait(); elapsed += dt
+		char, hum, root = getChar()
+		if not char or not hum or not root then task.wait(0.2); continue end
+		bv, bg = ensureFlight(root, hum)
+		local pos = goalFn()
+		if not pos then return false end
+		local delta = pos - root.Position
+		if delta.Magnitude <= arriveDist then bv.Velocity = Vector3.zero; return true end
+		bv.Velocity = delta.Unit * math.min(spd, math.max(90, delta.Magnitude * 11))
+		local lookTarget = Vector3.new(pos.X, root.Position.Y, pos.Z)
+		if (lookTarget - root.Position).Magnitude > 0.1 then bg.CFrame = CFrame.lookAt(root.Position, lookTarget) end
+	end
+	return false
+end
+
+local function hitTree(treeObj)
+	if not State.RemoteTreeHit and not State.RemoteTreeChop then findTreeRemotes(true) end
+	if not getRealAnchor(treeObj) then return false end
+	local eq = equipMatchingTool(Config.AxeKeywords)
+	if eq then pcall(function() eq:Activate() end) end
+	if State.RemoteTreeHit and State.RemoteTreeHit:IsA("RemoteEvent") then pcall(function() State.RemoteTreeHit:FireServer(treeObj) end) end
+	if State.RemoteTreeChop and State.RemoteTreeChop:IsA("RemoteEvent") then pcall(function() State.RemoteTreeChop:FireServer(treeObj) end) end
+	return true
+end
+
+-- ===== SafeZone & Decoy =====
+local function ensureSafeZoneMarker(cf)
+	if not cf then return end
+	if not State.SafeZonePart or not State.SafeZonePart.Parent then
+		local p = Instance.new("Part")
+		p.Name, p.Anchored, p.CanCollide, p.Material = "MaherHub_SafeZoneMarker", true, false, Enum.Material.Neon
+		p.Color, p.Transparency, p.Size, p.Parent = Color3.fromRGB(34, 197, 94), 0.65, Vector3.new(8, 0.35, 8), Workspace
+		State.SafeZonePart = p
+	end
+	State.SafeZonePart.CFrame = cf * CFrame.new(0, -2.7, 0)
+end
+
+local function snapToGround(pos, lookCF)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = {}
+	if player.Character then table.insert(ignore, player.Character) end
+	if State.SafeZonePart then table.insert(ignore, State.SafeZonePart) end
+	if State.DecoyModel then table.insert(ignore, State.DecoyModel) end
+	params.FilterDescendantsInstances = ignore
+	local hit = Workspace:Raycast(pos + Vector3.new(0, 14, 0), Vector3.new(0, -100, 0), params)
+	local basePos = hit and (hit.Position + Vector3.new(0, 3.0, 0)) or (pos + Vector3.new(0, 1.5, 0))
+	if lookCF then local _, yRot, _ = lookCF:ToEulerAnglesYXZ(); return CFrame.new(basePos) * CFrame.Angles(0, yRot, 0) end
+	return CFrame.new(basePos)
+end
+
+local function findSignAnchorCF()
+	local _, _, root = getChar()
+	local rootPos = root and root.Position or Vector3.zero
+	local bestCF, bestDist = nil, math.huge
+	for _, d in ipairs(Workspace:GetDescendants()) do
+		if d:IsA("TextLabel") then
+			local t = string.lower(d.Text or "")
+			if t:find("new trees", 1, true) or t:find("free spin", 1, true) then
+				local guiObj = d:FindFirstAncestorWhichIsA("BillboardGui") or d:FindFirstAncestorWhichIsA("SurfaceGui")
+				local adornee = guiObj and (guiObj.Adornee or guiObj.Parent)
+				local part = adornee and (adornee:IsA("BasePart") and adornee or (adornee:IsA("Model") and (adornee.PrimaryPart or adornee:FindFirstChildWhichIsA("BasePart"))))
+				if part then
+					local dist = (part.Position - rootPos).Magnitude
+					if dist < bestDist then bestDist = dist; bestCF = part.CFrame end
+				end
+			end
+		end
+	end
+	return bestCF
+end
+
+local function detectAutoSafeZone(force)
+	if State.SafeZoneCFrame and not force then ensureSafeZoneMarker(State.SafeZoneCFrame); return State.SafeZone end
+	local signCF = findSignAnchorCF()
+	if signCF then
+		local f = signCF.LookVector
+		local flatLook = Vector3.new(f.X, 0, f.Z)
+		local dir = flatLook.Magnitude > 0.05 and flatLook.Unit or Vector3.new(0, 0, 1)
+		local cf = snapToGround(signCF.Position + (dir * 24), signCF)
+		State.SafeZoneCFrame, State.SafeZone, State.SafeZoneSource = cf, cf.Position, "SignLane"
+		ensureSafeZoneMarker(cf); return State.SafeZone
+	end
+	local _, _, root = getChar()
+	if root then
+		local cf = snapToGround(root.Position, root.CFrame)
+		State.SafeZoneCFrame, State.SafeZone, State.SafeZoneSource = cf, cf.Position, "Fallback"
+		ensureSafeZoneMarker(cf); return State.SafeZone
+	end
+	return nil
+end
+
+local function destroyDecoy()
+	if State.DecoyModel and State.DecoyModel.Parent then pcall(function() State.DecoyModel:Destroy() end) end
+	State.DecoyModel = nil
+end
+
+local function spawnDecoyAt(cframe)
+	destroyDecoy()
+	local char = player.Character
+	if not char then return nil end
+	char.Archivable = true; local ok, clone = pcall(function() return char:Clone() end); char.Archivable = false
+	if not ok or not clone then return nil end
+	clone.Name = "Steal_Decoy_Clone"
+	for _, d in ipairs(clone:GetDescendants()) do
+		if d:IsA("BaseScript") or d:IsA("LocalScript") or d:IsA("ModuleScript") then pcall(function() d:Destroy() end)
+		elseif d:IsA("BasePart") then d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.LocalTransparencyModifier = true, false, false, false, 0
+		elseif d:IsA("Humanoid") then pcall(function() d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end) end
+	end
+	if cframe then clone:PivotTo(cframe) end
+	clone.Parent = Workspace; State.DecoyModel = clone; return clone
+end
+
+local function lockCameraOnDecoyOrPos(pos)
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+	if not State.SavedCameraType then State.SavedCameraType, State.SavedCameraSubject = cam.CameraType, cam.CameraSubject end
+	local decoyHum = State.DecoyModel and State.DecoyModel:FindFirstChildOfClass("Humanoid")
+	if decoyHum then cam.CameraType, cam.CameraSubject = Enum.CameraType.Custom, decoyHum
+	elseif pos then cam.CameraType, cam.CFrame = Enum.CameraType.Scriptable, CFrame.lookAt(pos + Vector3.new(0, 8, 14), pos + Vector3.new(0, 2, 0)) end
+end
+
+local function applyHidePass(char)
+	if not char then return end
+	for _, d in ipairs(char:GetDescendants()) do
+		if d:IsA("BasePart") then
+			if not State.HiddenSnapshot[d] then State.HiddenSnapshot[d] = { k = "p", t = d.Transparency, m = d.LocalTransparencyModifier, s = d.CastShadow } end
+			pcall(function() d.CastShadow, d.LocalTransparencyModifier = false, 1; if d.Name ~= "HumanoidRootPart" then d.Transparency = 1 end end)
+		elseif d:IsA("Decal") or d:IsA("Texture") then
+			if not State.HiddenSnapshot[d] then State.HiddenSnapshot[d] = { k = "d", t = d.Transparency } end
+			pcall(function() d.Transparency = 1 end)
+		elseif d:IsA("BillboardGui") or d:IsA("SurfaceGui") or d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Highlight") then
+			if not State.HiddenSnapshot[d] then State.HiddenSnapshot[d] = { k = "e", e = d.Enabled } end
+			pcall(function() d.Enabled = false end)
+		end
+	end
+end
+
+local function setCharacterHidden(hidden)
+	if hidden then
+		State.IsHidden = true; applyHidePass(player.Character)
+		if not State.HideLoopConn then State.HideLoopConn = RunService.Heartbeat:Connect(function() if State.IsHidden then applyHidePass(player.Character) end end) end
+	else
+		State.IsHidden = false
+		if State.HideLoopConn then State.HideLoopConn:Disconnect(); State.HideLoopConn = nil end
+		for obj, info in pairs(State.HiddenSnapshot) do
+			if obj and obj.Parent then
+				if info.k == "p" then pcall(function() obj.Transparency, obj.LocalTransparencyModifier, obj.CastShadow = info.t, info.m, info.s end)
+				elseif info.k == "d" then pcall(function() obj.Transparency = info.t end)
+				elseif info.k == "e" then pcall(function() obj.Enabled = info.e end) end
+			end
+		end
+		State.HiddenSnapshot = {}
+	end
+end
+
+restoreCameraAndState = function()
+	local cam = Workspace.CurrentCamera
+	local _, hum = getChar()
+	setCharacterHidden(false); destroyDecoy(); resetMotion()
+	if cam then cam.CameraType, cam.CameraSubject = State.SavedCameraType or Enum.CameraType.Custom, hum or State.SavedCameraSubject end
+	State.SavedCameraType, State.SavedCameraSubject = nil, nil
+end
+
+-- ===== مسح الفواكه الحقيقية فقط + استخراج الصور =====
+local function parseMult(text)
+	local num = tonumber((text or ""):match("([%d%.]+)")) or 0
+	local l = string.lower(text or "")
+	if l:find("b/s") or l:find("b") then num *= 1e9 elseif l:find("m/s") or l:find("m") then num *= 1e6 elseif l:find("k/s") or l:find("k") then num *= 1e3 elseif l:find("sp") then num *= 1e12 end
+	return num
+end
+
+local function getInfo(obj)
+	if not obj or not obj.Parent or not obj:IsDescendantOf(Workspace) then return nil, nil end
+	if obj:IsA("BasePart") then
+		if obj.LocalTransparencyModifier >= 0.98 and obj.Transparency >= 0.98 then return nil, nil end
+		return obj.Position, obj.Size
+	elseif obj:IsA("Model") then
+		local ok, cf, size = pcall(obj.GetBoundingBox, obj)
+		if ok and cf and size then return cf.Position, size end
+		local p = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+		if p then return p.Position, p.Size end
+	end
+	return nil, nil
+end
+
+local function findFruitImageForName(fruitName, obj)
+	local key = string.lower(stripRichText(fruitName))
+	if State.ToolIconCache[key] then return State.ToolIconCache[key] end
+
+	if obj then
+		for _, d in ipairs(obj:GetDescendants()) do
+			if d:IsA("ImageLabel") or d:IsA("ImageButton") then
+				local img = extractAssetId(d.Image)
+				if img then State.ToolIconCache[key] = img; return img end
+			elseif d:IsA("Decal") or d:IsA("Texture") then
+				local tex = extractAssetId(d.Texture)
+				if tex then State.ToolIconCache[key] = tex; return tex end
+			end
+		end
+	end
+
+	for _, container in ipairs({ player:FindFirstChild("Backpack"), StarterPack, ReplicatedStorage }) do
+		if container then
+			for _, d in ipairs(container:GetDescendants()) do
+				if d:IsA("Tool") then
+					local tn = string.lower(d.Name)
+					if key:find(tn, 1, true) or tn:find(key, 1, true) then
+						local icon = extractAssetId(d.TextureId)
+						if icon then State.ToolIconCache[key] = icon; return icon end
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function extractFruitLabelInfo(obj)
+	local texts, bestName, bestRate = {}, nil, ""
+	for _, d in ipairs(obj:GetDescendants()) do
+		if d:IsA("TextLabel") and d.Text ~= "" then
+			local t = stripRichText(d.Text)
+			if t ~= "" and not t:match("^%d+:%d+$") then
+				table.insert(texts, t)
+				local tl = string.lower(t)
+				if tl:find("apple") or tl:find("banana") or tl:find("berry") or tl:find("melon") or tl:find("grape") or tl:find("mango") or tl:find("peach") or tl:find("pear") or tl:find("cherry") or tl:find("starfruit") or tl:find("pepper") or tl:find("giant") or t:find("%%") then
+					if not bestName or #t > #bestName then bestName = t end
+				end
+				if t:find("%$") or tl:find("/s") then bestRate = t end
+			end
+		end
+	end
+	local combined = table.concat(texts, " • ")
+	if not bestName then
+		local nLower = string.lower(obj.Name)
+		local isJunk = false
+		for _, j in ipairs(Config.JunkNames) do if nLower == j or nLower:find(j, 1, true) then isJunk = true; break end end
+		if not isJunk then bestName = stripRichText(obj.Name) end
+	end
+	return bestName, bestRate, combined
+end
+
+local function isRealFruitCandidate(obj, labelName, labelRate, combinedText)
+	local nLower = string.lower(obj.Name)
+	local fullLower = string.lower(obj:GetFullName() .. " " .. combinedText)
+
+	for _, w in ipairs(Config.HardReject) do
+		if fullLower:find(w, 1, true) then return false end
+	end
+
+	local hasPrompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
+	local hasTouch = obj:FindFirstChildWhichIsA("TouchTransmitter", true) ~= nil
+	local hasFruitKeyword = false
+	for _, kw in ipairs(Config.FruitKeywords) do
+		if fullLower:find(kw, 1, true) then hasFruitKeyword = true; break end
+	end
+
+	if (not labelName or labelName == "" or string.lower(labelName) == "part") and labelRate == "" then
+		return false
+	end
+	if not (hasPrompt or hasTouch or hasFruitKeyword or labelRate ~= "") then
+		return false
+	end
+	if obj:IsA("BasePart") and not hasPrompt and not hasTouch and nLower == "part" then
+		return false
+	end
+	return true
+end
+
+local function scanTargets(force)
+	local now = os.clock()
+	if not force and (now - State.LastScanTime) < Config.ScanInterval and #State.CachedTargets > 0 then return State.CachedTargets end
+	State.LastScanTime = now
+	local _, _, root = getChar()
+	if not root then return {} end
+
+	local rawItems, seen = {}, {}
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if (obj:IsA("Model") or obj:IsA("Tool") or obj:IsA("BasePart")) and not seen[obj] then
+			if obj.Name == "Steal_Decoy_Clone" or obj == State.SafeZonePart or (State.DecoyModel and obj:IsDescendantOf(State.DecoyModel)) then continue end
+			local path = obj:GetFullName()
+			if State.Blacklist[path] or obj:FindFirstChildOfClass("Humanoid") then continue end
+
+			local isPlayer = false
+			for _, plr in ipairs(Players:GetPlayers()) do if plr.Character and obj:IsDescendantOf(plr.Character) then isPlayer = true; break end end
+			if isPlayer then continue end
+
+			local labelName, labelRate, combined = extractFruitLabelInfo(obj)
+			if not isRealFruitCandidate(obj, labelName, labelRate, combined) then continue end
+
+			local pos, size = getInfo(obj)
+			if pos and size and math.max(size.X, size.Y, size.Z) >= 0.8 and math.max(size.X, size.Y, size.Z) <= 24 then
+				local isEgg = string.lower(labelName .. " " .. combined):find("egg", 1, true) ~= nil
+				if State.EggsMode == "NoEggs" and isEgg then continue end
+				seen[obj] = true
+				local rateText = labelRate ~= "" and labelRate or (isEgg and "Egg" or "Fruit")
+				table.insert(rawItems, {
+					Instance = obj,
+					Path = path,
+					Name = stripRichText(labelName),
+					Rate = stripRichText(rateText),
+					ValueScore = parseMult(rateText) + (State.Favorites[path] and 1e15 or 0),
+					Distance = math.floor((pos - root.Position).Magnitude),
+					Position = pos,
+					Fav = State.Favorites[path] == true,
+					Image = findFruitImageForName(labelName, obj),
+				})
+			end
+		end
+	end
+
+	local deduped = {}
+	for _, item in ipairs(rawItems) do
+		local merged = false
+		for _, existing in ipairs(deduped) do
+			if (existing.Position - item.Position).Magnitude <= 8.5 then
+				if #item.Name > #existing.Name and string.lower(existing.Name) == "part" then
+					existing.Name = item.Name
+					existing.Instance = item.Instance
+					existing.Image = item.Image or existing.Image
+				end
+				if existing.Rate == "Fruit" and item.Rate ~= "Fruit" then existing.Rate = item.Rate end
+				merged = true
+				break
+			end
+		end
+		if not merged then table.insert(deduped, item) end
+	end
+
+	table.sort(deduped, function(a, b)
+		if State.SortMode == "Value" then if a.ValueScore == b.ValueScore then return a.Distance < b.Distance end; return a.ValueScore > b.ValueScore end
+		return a.Distance < b.Distance
+	end)
+	State.CachedTargets = deduped
+	return deduped
+end
+
+local function attachFruitPreview(holder, item)
+	local imgUrl = item.Image
+	if imgUrl then
+		local img = Instance.new("ImageLabel", holder)
+		img.Size, img.BackgroundTransparency, img.ScaleType = UDim2.fromScale(1, 1), 1, Enum.ScaleType.Fit
+		img.Image, img.ZIndex = imgUrl, 16
+		Instance.new("UICorner", img).CornerRadius = UDim.new(0, 6)
+		return
+	end
+
+	local obj = item.Instance
+	if obj and obj.Parent and (obj:IsA("Model") or obj:IsA("BasePart") or obj:IsA("Tool")) then
+		local vp = Instance.new("ViewportFrame", holder)
+		vp.Size, vp.BackgroundColor3, vp.BackgroundTransparency, vp.ZIndex = UDim2.fromScale(1, 1), Color3.fromRGB(16, 19, 30), 0.15, 16
+		Instance.new("UICorner", vp).CornerRadius = UDim.new(0, 6)
+
+		local okClone, clone = pcall(function()
+			obj.Archivable = true
+			local c = obj:Clone()
+			obj.Archivable = false
+			return c
+		end)
+		if okClone and clone then
+			for _, d in ipairs(clone:GetDescendants()) do
+				if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("BillboardGui") or d:IsA("SurfaceGui") or d:IsA("ProximityPrompt") then
+					pcall(function() d:Destroy() end)
+				end
+			end
+			clone.Parent = vp
+			local cam = Instance.new("Camera")
+			cam.Parent = vp
+			vp.CurrentCamera = cam
+			local pos, size = getInfo(clone)
+			if pos and size then
+				local dist = math.max(size.X, size.Y, size.Z) * 1.8 + 2.5
+				cam.CFrame = CFrame.lookAt(pos + Vector3.new(dist * 0.7, dist * 0.55, dist * 0.7), pos)
+			end
+			return
+		end
+	end
+
+	local fallback = Instance.new("TextLabel", holder)
+	fallback.Size, fallback.BackgroundTransparency, fallback.Text, fallback.TextSize, fallback.ZIndex = UDim2.fromScale(1, 1), 1, "🍎", 18, 16
+end
+
+-- ===== رصد الفواكه المرفوعة فوق رؤوس اللاعبين (محدث) =====
+local function isFruitLikeName(name)
+	local s = string.lower(stripRichText(name or ""))
+	if s == "" then return false end
+	for _, kw in ipairs(Config.FruitKeywords) do
+		if s:find(kw, 1, true) then return true end
+	end
+	if s:find("brainrot", 1, true) or s:find("seed", 1, true) or s:find("mutation", 1, true) then
+		return true
+	end
+	return false
+end
+
+local function getToolPriceText(tool)
+	if not tool then return "—" end
+	local rawPrice = tool:GetAttribute("Price") or tool:GetAttribute("BasePrice") or tool:GetAttribute("Cost") or tool:GetAttribute("Value")
+	if type(rawPrice) == "number" and rawPrice > 0 then return "$" .. tostring(math.floor(rawPrice)) end
+	if type(rawPrice) == "string" and rawPrice ~= "" then return stripRichText(rawPrice) end
+	return "—"
+end
+
+local function getOverheadFruitInfo(plr)
+	local char = plr and plr.Character
+	if not char then return nil end
+	local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
+	if not root then return nil end
+
+	-- 1) فحص Tool في الشخصية
+	local tool = char:FindFirstChildOfClass("Tool")
+	if tool then
+		local n = string.lower(tool.Name)
+		local isBlockedTool = false
+		for _, kw in ipairs(Config.AxeKeywords) do
+			if n:find(kw, 1, true) then isBlockedTool = true; break end
+		end
+		if not isBlockedTool then
+			return {
+				SourceObj = tool,
+				FruitName = stripRichText(tool.Name),
+				Rarity = stripRichText(tostring(tool:GetAttribute("Rarity") or tool:GetAttribute("Tier") or "مرفوعة")),
+				Price = getToolPriceText(tool),
+				Image = findFruitImageForName(tool.Name, tool),
+			}
+		end
+	end
+
+	-- 2) فحص مجسمات/أجزاء مرفوعة فوق الرأس أو مرتبطة باللاعب
+	local head = char:FindFirstChild("Head")
+	local refY = head and head.Position.Y or root.Position.Y
+	for _, obj in ipairs(char:GetChildren()) do
+		if (obj:IsA("Model") or obj:IsA("BasePart")) and not obj:IsA("Accessory") then
+			local pos = getInfo(obj)
+			if pos and (pos.Y >= refY - 0.5 or isFruitLikeName(obj.Name)) then
+				local nLower = string.lower(obj.Name)
+				if nLower ~= "humanoidrootpart" and nLower ~= "head" and not obj:FindFirstChildOfClass("Humanoid") then
+					return {
+						SourceObj = obj,
+						FruitName = stripRichText(obj.Name),
+						Rarity = "فوق الرأس",
+						Price = getToolPriceText(obj),
+						Image = findFruitImageForName(obj.Name, obj),
+					}
+				end
+			end
+		end
+	end
+
+	-- 3) فحص BillboardGui فوق الرأس يدل على فاكهة/سعر/سرقة
+	for _, d in ipairs(char:GetDescendants()) do
+		if d:IsA("BillboardGui") then
+			local labelText, priceText = nil, "—"
+			for _, lbl in ipairs(d:GetDescendants()) do
+				if lbl:IsA("TextLabel") and lbl.Text ~= "" then
+					local clean = stripRichText(lbl.Text)
+					if clean:find("%$") or string.lower(clean):find("/s") then
+						priceText = clean
+					elseif not labelText and #clean >= 2 then
+						labelText = clean
+					end
+				end
+			end
+			if labelText and (isFruitLikeName(labelText) or priceText ~= "—") then
+				return {
+					SourceObj = d.Adornee or d.Parent,
+					FruitName = labelText,
+					Rarity = "Billboard",
+					Price = priceText,
+					Image = findFruitImageForName(labelText, d),
+				}
+			end
+		end
+	end
+
+	return nil
+end
+
+local function scanPlayersHoldingFruit()
+	local _, _, myRoot = getChar()
+	local results = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			local info = getOverheadFruitInfo(plr)
+			local tRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+			if info and tRoot then
+				local insideHome = isPlayerInsideHomeOrBase(plr)
+				local dist = myRoot and math.floor((tRoot.Position - myRoot.Position).Magnitude) or 0
+				table.insert(results, {
+					Player = plr,
+					PlayerName = plr.DisplayName ~= "" and plr.DisplayName or plr.Name,
+					Username = plr.Name,
+					Tool = info.SourceObj,
+					FruitName = info.FruitName,
+					Rarity = info.Rarity,
+					Price = info.Price,
+					InsideHome = insideHome,
+					Distance = dist,
+					Image = info.Image,
+				})
+			end
+		end
+	end
+	table.sort(results, function(a, b)
+		if a.InsideHome ~= b.InsideHome then return not a.InsideHome end
+		return a.Distance < b.Distance
+	end)
+	return results
+end
+
+local function findDroppedFruitNear(fruitName, nearPos)
+	local targetLower = string.lower(stripRichText(fruitName))
+	local bestObj, bestPos, bestScore = nil, nil, math.huge
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if obj:IsA("Tool") and obj.Parent == Workspace then
+			local pos = getInfo(obj)
+			if pos then
+				local d = (pos - nearPos).Magnitude
+				local matchName = (targetLower ~= "" and string.lower(obj.Name):find(targetLower, 1, true) ~= nil)
+				local score = d - (matchName and 120 or 0)
+				if d <= 65 and score < bestScore then bestScore = score; bestObj = obj; bestPos = pos end
+			end
+		elseif (obj:IsA("Model") or obj:IsA("BasePart")) and not obj:FindFirstChildOfClass("Humanoid") then
+			local isPlayer = false
+			for _, plr in ipairs(Players:GetPlayers()) do if plr.Character and obj:IsDescendantOf(plr.Character) then isPlayer = true; break end end
+			if isPlayer then continue end
+			local nLower = string.lower(obj.Name)
+			local matchName = (targetLower ~= "" and nLower:find(targetLower, 1, true) ~= nil)
+			local hasPrompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
+			local hasTouch = obj:FindFirstChildWhichIsA("TouchTransmitter", true) ~= nil
+			if matchName or hasPrompt or hasTouch then
+				local pos = getInfo(obj)
+				if pos then
+					local d = (pos - nearPos).Magnitude
+					local score = d - (matchName and 140 or 0) - (hasPrompt and 40 or 0)
+					if d <= 45 and score < bestScore then bestScore = score; bestObj = obj; bestPos = pos end
+				end
+			end
+		end
+	end
+	return bestObj, bestPos
+end
+
+local function snapshotInv()
+	local set = {}
+	local bp = player:FindFirstChild("Backpack")
+	if bp then for _, t in ipairs(bp:GetChildren()) do if t:IsA("Tool") then set[t] = true end end end
+	State.InitialBackpackSet = set
+	local char = player.Character
+	State.EquippedAtStart = char and char:FindFirstChildOfClass("Tool") or nil
+end
+
+local function hasNewTool()
+	local bp = player:FindFirstChild("Backpack")
+	if bp then for _, t in ipairs(bp:GetChildren()) do if t:IsA("Tool") and not State.InitialBackpackSet[t] then return true end end end
+	local char = player.Character
+	if char then for _, t in ipairs(char:GetChildren()) do if t:IsA("Tool") and t ~= State.EquippedAtStart and not State.InitialBackpackSet[t] then return true end end end
+	return false
+end
+
+local function collectDroppedTarget(dropObj, fallbackPos, token, runId)
+	local _, _, root = getChar()
+	if not root then return false end
+	flyToGoal(function()
+		if dropObj and dropObj.Parent then local p = getInfo(dropObj); if p then return p + Vector3.new(0, 1.2, 0) end end
+		return fallbackPos + Vector3.new(0, 1.2, 0)
+	end, math.min(500, State.Speed * 1.2), 6, 4.5, runId, token, function() return hasNewTool() end, true)
+
+	for _ = 1, 14 do
+		if token ~= State.StealToken then break end
+		_, _, root = getChar()
+		local pNow = (dropObj and dropObj.Parent and getInfo(dropObj)) or fallbackPos
+		if root and pNow then root.CFrame = CFrame.new(pNow + Vector3.new(0, 1.2, 0)) end
+		if dropObj and dropObj.Parent then
+			for _, d in ipairs(dropObj:GetDescendants()) do
+				if d:IsA("ProximityPrompt") and d.Enabled and fireproximityprompt then pcall(function() if State.InstantPrompt then d.HoldDuration = 0 end; fireproximityprompt(d) end)
+				elseif d:IsA("ClickDetector") and fireclickdetector then pcall(function() fireclickdetector(d) end)
+				elseif d:IsA("TouchTransmitter") and d.Parent and d.Parent:IsA("BasePart") and firetouchinterest and root then pcall(function() firetouchinterest(root, d.Parent, 0); firetouchinterest(root, d.Parent, 1) end) end
+			end
+		end
+		if hasNewTool() then return true end
+		task.wait(0.08)
+	end
+	return hasNewTool()
+end
+
+local function stealFromPlayer(entry)
+	if State.Stealing then return end
+	local targetPlr = entry.Player
+	if not targetPlr or not targetPlr.Parent or not getOverheadFruitInfo(targetPlr) then return end
+
+	State.Stealing, State.Busy = true, true
+	State.AutoChop, State.AutoTrain, State.AutoFeed, State.AutoSteal = false, false, false, false
+	State.RunId += 1; State.CancelToken += 1; State.StealToken += 1
+	local token, runId = State.StealToken, State.RunId
+
+	local char, _, root = getChar()
+	local safePos = detectAutoSafeZone(false) or (root and root.Position)
+	if not safePos then setStatus("No SafeZone"); State.Busy, State.Stealing = false, false; return end
+
+	State.LastInteract = os.clock(); snapshotInv(); setNoclip(true)
+	task.spawn(function()
+		if State.DecoyMode and char and root then spawnDecoyAt(State.SafeZoneCFrame or CFrame.new(safePos)); lockCameraOnDecoyOrPos(safePos) end
+		if State.HideRunner then setCharacterHidden(true) end
+
+		local trackedFruitName, lastTargetPos = entry.FruitName, nil
+		setStatus("⚡ رايح لـ " .. entry.PlayerName .. " (" .. trackedFruitName .. ")")
+		flyToGoal(function()
+			local tRoot = targetPlr.Character and targetPlr.Character:FindFirstChild("HumanoidRootPart")
+			if tRoot then lastTargetPos = tRoot.Position end
+			return lastTargetPos
+		end, State.Speed, 14, 3.5, runId, token, function() return hasNewTool() end, true)
+
+		local gotIt, startHit = false, os.clock()
+		while token == State.StealToken and (os.clock() - startHit) < 7.0 do
+			char, _, root = getChar()
+			local tChar = targetPlr.Character
+			local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+			local stillHolding = getOverheadFruitInfo(targetPlr)
+			if tRoot then lastTargetPos = tRoot.Position end
+			if not root or not tRoot or not stillHolding then break end
+
+			root.CFrame = CFrame.new(tRoot.Position - (tRoot.CFrame.LookVector * 1.2) + Vector3.new(0, 0.3, 0), tRoot.Position)
+			local stick = equipMatchingTool(Config.StickKeywords) or equipMatchingTool(Config.TrainToolKeywords)
+			if stick and stick.Parent == char then
+				pcall(function() stick:Activate() end)
+				pcall(function() VirtualUser:Button1Down(Vector2.zero, Workspace.CurrentCamera.CFrame) end)
+				task.delay(0.03, function() pcall(function() VirtualUser:Button1Up(Vector2.zero, Workspace.CurrentCamera.CFrame) end) end)
+			end
+			for _, d in ipairs(tChar:GetDescendants()) do
+				if d:IsA("ProximityPrompt") and d.Enabled and fireproximityprompt then pcall(function() if State.InstantPrompt then d.HoldDuration = 0 end; fireproximityprompt(d) end)
+				elseif d:IsA("ClickDetector") and fireclickdetector then pcall(function() fireclickdetector(d) end)
+				elseif d:IsA("TouchTransmitter") and d.Parent and d.Parent:IsA("BasePart") and firetouchinterest then pcall(function() firetouchinterest(root, d.Parent, 0); firetouchinterest(root, d.Parent, 1) end) end
+			end
+			if hasNewTool() then gotIt = true; break end
+			task.wait(0.08)
+		end
+
+		if not gotIt and lastTargetPos then
+			setStatus("🎯 تتبع الفاكهة الساقطة...")
+			local deadline = os.clock() + 3.0
+			while token == State.StealToken and os.clock() < deadline do
+				local dropObj, dropPos = findDroppedFruitNear(trackedFruitName, lastTargetPos)
+				if dropObj or dropPos then gotIt = collectDroppedTarget(dropObj, dropPos or lastTargetPos, token, runId); if gotIt then break end end
+				task.wait(0.1)
+			end
+		end
+
+		setStatus("↩ رجوع للمنطقة الآمنة...")
+		flyToGoal(function() return Vector3.new(safePos.X, safePos.Y + Config.FlyHeight * 0.65, safePos.Z) end, math.min(500, State.Speed * 1.25), 14, 6.0, runId, token, nil, true)
+		flyToGoal(function() return safePos end, math.min(500, State.Speed * 1.25), 3.0, 5.0, runId, token, nil, true)
+
+		setNoclip(false); restoreCameraAndState()
+		setStatus(gotIt and ("✅ سرقت " .. trackedFruitName .. " ورجعت!") or "↩ رجعت للمنطقة الآمنة")
+		State.LastInteract, State.Busy, State.Stealing = os.clock(), false, false
+		if rebuildPlayersStealList then pcall(rebuildPlayersStealList) end
+		if rebuildList then pcall(rebuildList, true) end
+	end)
+end
+
+local function stealTarget(item, onComplete)
+	if State.Stealing then return end
+	State.Stealing, State.Busy = true, true
+	State.AutoChop, State.AutoTrain, State.AutoFeed = false, false, false
+	State.RunId += 1; State.CancelToken += 1; State.StealToken += 1
+	local token, runId = State.StealToken, State.RunId
+
+	local char, _, root = getChar()
+	local safePos = detectAutoSafeZone(false) or (root and root.Position)
+	if not safePos then setStatus("No SafeZone"); State.Busy, State.Stealing = false, false; if onComplete then onComplete(false) end; return end
+
+	State.LastInteract = os.clock(); snapshotInv(); setNoclip(true)
+	task.spawn(function()
+		if State.DecoyMode and char and root then spawnDecoyAt(State.SafeZoneCFrame or CFrame.new(safePos)); lockCameraOnDecoyOrPos(safePos) end
+		if State.HideRunner then setCharacterHidden(true) end
+		setStatus("⚡ Stealing: " .. item.Name)
+		local gotIt = collectDroppedTarget(item.Instance, item.Position, token, runId)
+		State.AttemptedSteal[item.Path] = os.clock() + State.StealCooldown
+		setStatus("↩ Returning...")
+		flyToGoal(function() return Vector3.new(safePos.X, safePos.Y + Config.FlyHeight * 0.65, safePos.Z) end, math.min(500, State.Speed * 1.25), 14, 6.0, runId, token, nil, true)
+		flyToGoal(function() return safePos end, math.min(500, State.Speed * 1.25), 3.0, 5.0, runId, token, nil, true)
+		setNoclip(false); restoreCameraAndState()
+		setStatus(gotIt and "✅ Grabbed & Returned!" or "↩ Returned")
+		State.LastInteract, State.Busy, State.Stealing = os.clock(), false, false
+		if onComplete then onComplete(gotIt) end
+	end)
+end
+
+-- ===== واجهة ماهر هاب الرئيسية (بدون زر العيون) =====
+gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "MaherHub_Legendary", false, true
+gui.DisplayOrder, gui.ZIndexBehavior, gui.Enabled, gui.Parent = 2147483647, Enum.ZIndexBehavior.Sibling, false, playerGui
+
+local showBtn = Instance.new("TextButton", gui)
+showBtn.Size, showBtn.Position = UDim2.fromOffset(40, 40), UDim2.new(1, -110, 0.5, -20)
+showBtn.BackgroundColor3, showBtn.Text, showBtn.TextColor3 = Color3.fromRGB(185, 28, 28), "MH", Color3.fromRGB(254, 240, 138)
+showBtn.Font, showBtn.TextSize, showBtn.Visible, showBtn.ZIndex = Enum.Font.GothamBlack, 12, false, 50
+Instance.new("UICorner", showBtn).CornerRadius = UDim.new(0, 9)
+local shStroke = Instance.new("UIStroke", showBtn); shStroke.Color, shStroke.Thickness = Color3.fromRGB(234, 179, 8), 1.5
+
+local panel = Instance.new("Frame", gui)
+panel.Size, panel.Position = UDim2.fromOffset(266, 314), UDim2.new(1, -330, 0.52, -157)
+panel.BackgroundColor3, panel.Active, panel.Draggable, panel.ZIndex = Color3.fromRGB(14, 16, 24), true, true, 10
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
+local pStroke = Instance.new("UIStroke", panel); pStroke.Color, pStroke.Thickness = Color3.fromRGB(234, 179, 8), 1.8
+
+local header = Instance.new("Frame", panel); header.Size, header.ZIndex = UDim2.new(1, 0, 0, 34), 12
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 10)
+local hGrad = Instance.new("UIGradient", header)
+hGrad.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(153, 27, 27)), ColorSequenceKeypoint.new(0.55, Color3.fromRGB(220, 38, 38)), ColorSequenceKeypoint.new(1, Color3.fromRGB(180, 83, 9)) })
+
+local titleLbl = Instance.new("TextLabel", header); titleLbl.Size, titleLbl.Position, titleLbl.BackgroundTransparency, titleLbl.Text, titleLbl.TextColor3, titleLbl.Font, titleLbl.TextSize, titleLbl.TextXAlignment, titleLbl.ZIndex = UDim2.new(0.45, -4, 1, 0), UDim2.fromOffset(7, 0), 1, "👑 MAHER", Color3.fromRGB(254, 249, 195), Enum.Font.GothamBlack, 12, Enum.TextXAlignment.Left, 13
+local sortBtn = Instance.new("TextButton", header); sortBtn.Size, sortBtn.Position, sortBtn.BackgroundColor3, sortBtn.Text, sortBtn.TextColor3, sortBtn.Font, sortBtn.TextSize, sortBtn.ZIndex = UDim2.fromOffset(66, 22), UDim2.new(1, -96, 0.5, -11), Color3.fromRGB(22, 163, 74), "Sort: Val", Color3.new(1, 1, 1), Enum.Font.GothamBold, 9, 13; Instance.new("UICorner", sortBtn).CornerRadius = UDim.new(0, 5)
+local minBtn = Instance.new("TextButton", header); minBtn.Size, minBtn.Position, minBtn.BackgroundColor3, minBtn.Text, minBtn.TextColor3, minBtn.Font, minBtn.TextSize, minBtn.ZIndex = UDim2.fromOffset(22, 22), UDim2.new(1, -26, 0.5, -11), Color3.fromRGB(17, 24, 39), "—", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 11, 13; Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 5)
+
+local tabBar = Instance.new("Frame", panel); tabBar.Size, tabBar.Position, tabBar.BackgroundColor3, tabBar.ZIndex = UDim2.new(1, -10, 0, 24), UDim2.fromOffset(5, 39), Color3.fromRGB(24, 28, 42), 12; Instance.new("UICorner", tabBar).CornerRadius = UDim.new(0, 6)
+local stealTabBtn = Instance.new("TextButton", tabBar); stealTabBtn.Size, stealTabBtn.Position, stealTabBtn.BackgroundColor3, stealTabBtn.Text, stealTabBtn.TextColor3, stealTabBtn.Font, stealTabBtn.TextSize, stealTabBtn.ZIndex = UDim2.new(0.33, -2, 1, -4), UDim2.fromOffset(2, 2), Color3.fromRGB(220, 38, 38), "⚡ سرقة", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 9.5, 13; Instance.new("UICorner", stealTabBtn).CornerRadius = UDim.new(0, 5)
+local treeTabBtn = Instance.new("TextButton", tabBar); treeTabBtn.Size, treeTabBtn.Position, treeTabBtn.BackgroundColor3, treeTabBtn.Text, treeTabBtn.TextColor3, treeTabBtn.Font, treeTabBtn.TextSize, treeTabBtn.ZIndex = UDim2.new(0.33, -2, 1, -4), UDim2.new(0.335, 0, 0, 2), Color3.fromRGB(36, 42, 62), "🪓 أشجار", Color3.fromRGB(226, 232, 240), Enum.Font.GothamBlack, 9.5, 13; Instance.new("UICorner", treeTabBtn).CornerRadius = UDim.new(0, 5)
+local trainTabBtn = Instance.new("TextButton", tabBar); trainTabBtn.Size, trainTabBtn.Position, trainTabBtn.BackgroundColor3, trainTabBtn.Text, trainTabBtn.TextColor3, trainTabBtn.Font, trainTabBtn.TextSize, trainTabBtn.ZIndex = UDim2.new(0.33, -2, 1, -4), UDim2.new(0.668, 0, 0, 2), Color3.fromRGB(36, 42, 62), "🏋️ تدريب", Color3.fromRGB(226, 232, 240), Enum.Font.GothamBlack, 9.5, 13; Instance.new("UICorner", trainTabBtn).CornerRadius = UDim.new(0, 5)
+
+local speedBar = Instance.new("Frame", panel); speedBar.Size, speedBar.Position, speedBar.BackgroundColor3, speedBar.ZIndex = UDim2.new(1, -10, 0, 24), UDim2.fromOffset(5, 67), Color3.fromRGB(24, 28, 42), 12; Instance.new("UICorner", speedBar).CornerRadius = UDim.new(0, 6)
+local speedLbl = Instance.new("TextLabel", speedBar); speedLbl.Size, speedLbl.Position, speedLbl.BackgroundTransparency, speedLbl.Text, speedLbl.TextColor3, speedLbl.Font, speedLbl.TextSize, speedLbl.TextXAlignment, speedLbl.ZIndex = UDim2.new(0.35, 0, 1, 0), UDim2.fromOffset(6, 0), 1, "Spd (1-500):", Color3.fromRGB(250, 204, 21), Enum.Font.GothamBold, 8.5, Enum.TextXAlignment.Left, 13
+local speedBox = Instance.new("TextBox", speedBar); speedBox.Size, speedBox.Position, speedBox.BackgroundColor3, speedBox.Text, speedBox.ClearTextOnFocus, speedBox.TextColor3, speedBox.Font, speedBox.TextSize, speedBox.ZIndex = UDim2.fromOffset(50, 18), UDim2.new(0.39, 0, 0.5, -9), Color3.fromRGB(12, 15, 24), tostring(State.Speed), false, Color3.fromRGB(74, 222, 128), Enum.Font.GothamBlack, 10, 13; Instance.new("UICorner", speedBox).CornerRadius = UDim.new(0, 4)
+local stopBtn = Instance.new("TextButton", speedBar); stopBtn.Size, stopBtn.Position, stopBtn.BackgroundColor3, stopBtn.Text, stopBtn.TextColor3, stopBtn.Font, stopBtn.TextSize, stopBtn.ZIndex = UDim2.fromOffset(64, 18), UDim2.new(1, -68, 0.5, -9), Color3.fromRGB(153, 27, 27), "⏹ إيقاف", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 9.5, 13; Instance.new("UICorner", stopBtn).CornerRadius = UDim.new(0, 4)
+
+statusLbl = Instance.new("TextLabel", panel); statusLbl.Size, statusLbl.Position, statusLbl.BackgroundTransparency, statusLbl.Text, statusLbl.TextColor3, statusLbl.Font, statusLbl.TextSize, statusLbl.TextXAlignment, statusLbl.TextTruncate, statusLbl.ZIndex = UDim2.new(1, -10, 0, 16), UDim2.fromOffset(5, 93), 1, "Ready • Owner Lock: " .. player.Name, Color3.fromRGB(125, 211, 252), Enum.Font.GothamBold, 9, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 13
+
+local stealPage = Instance.new("Frame", panel); stealPage.Size, stealPage.Position, stealPage.BackgroundTransparency, stealPage.ZIndex = UDim2.new(1, -10, 1, -115), UDim2.fromOffset(5, 111), 1, 12
+local sBar = Instance.new("Frame", stealPage); sBar.Size, sBar.BackgroundTransparency, sBar.ZIndex = UDim2.new(1, 0, 0, 22), 1, 13
+local autoBtn = Instance.new("TextButton", sBar); autoBtn.Size, autoBtn.BackgroundColor3, autoBtn.Text, autoBtn.TextColor3, autoBtn.Font, autoBtn.TextSize, autoBtn.ZIndex = UDim2.new(0.33, -2, 1, 0), Color3.fromRGB(153, 27, 27), "Auto: OFF", Color3.new(1, 1, 1), Enum.Font.GothamBold, 8.5, 14; Instance.new("UICorner", autoBtn).CornerRadius = UDim.new(0, 5)
+local decoyBtn = Instance.new("TextButton", sBar); decoyBtn.Size, decoyBtn.Position, decoyBtn.BackgroundColor3, decoyBtn.Text, decoyBtn.TextColor3, decoyBtn.Font, decoyBtn.TextSize, decoyBtn.ZIndex = UDim2.new(0.33, -2, 1, 0), UDim2.new(0.335, 0, 0, 0), Color3.fromRGB(22, 163, 74), "Decoy: ON", Color3.new(1, 1, 1), Enum.Font.GothamBold, 8.5, 14; Instance.new("UICorner", decoyBtn).CornerRadius = UDim.new(0, 5)
+local eggsBtn = Instance.new("TextButton", sBar); eggsBtn.Size, eggsBtn.Position, eggsBtn.BackgroundColor3, eggsBtn.Text, eggsBtn.TextColor3, eggsBtn.Font, eggsBtn.TextSize, eggsBtn.ZIndex = UDim2.new(0.33, -2, 1, 0), UDim2.new(0.67, 0, 0, 0), Color3.fromRGB(37, 99, 235), "Eggs: All", Color3.new(1, 1, 1), Enum.Font.GothamBold, 8.5, 14; Instance.new("UICorner", eggsBtn).CornerRadius = UDim.new(0, 5)
+
+local listFrame = Instance.new("ScrollingFrame", stealPage); listFrame.Size, listFrame.Position, listFrame.BackgroundColor3, listFrame.BorderSizePixel, listFrame.ScrollBarThickness, listFrame.CanvasSize, listFrame.ZIndex = UDim2.new(1, 0, 1, -26), UDim2.fromOffset(0, 26), Color3.fromRGB(18, 21, 32), 0, 3, UDim2.fromOffset(0, 0), 13; Instance.new("UICorner", listFrame).CornerRadius = UDim.new(0, 7); Instance.new("UIListLayout", listFrame).Padding = UDim.new(0, 4)
+
+local treePage = Instance.new("Frame", panel); treePage.Size, treePage.Position, treePage.BackgroundTransparency, treePage.Visible, treePage.ZIndex = UDim2.new(1, -10, 1, -115), UDim2.fromOffset(5, 111), 1, false, 12
+local tBar = Instance.new("Frame", treePage); tBar.Size, tBar.BackgroundTransparency, tBar.ZIndex = UDim2.new(1, 0, 0, 28), 1, 13
+local chopToggleBtn = Instance.new("TextButton", tBar); chopToggleBtn.Size, chopToggleBtn.BackgroundColor3, chopToggleBtn.Text, chopToggleBtn.TextColor3, chopToggleBtn.Font, chopToggleBtn.TextSize, chopToggleBtn.ZIndex = UDim2.new(0.45, -2, 1, 0), Color3.fromRGB(153, 27, 27), "Chop: OFF", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 9.5, 14; Instance.new("UICorner", chopToggleBtn).CornerRadius = UDim.new(0, 6)
+local zoneMinusBtn = Instance.new("TextButton", tBar); zoneMinusBtn.Size, zoneMinusBtn.Position, zoneMinusBtn.BackgroundColor3, zoneMinusBtn.Text, zoneMinusBtn.TextColor3, zoneMinusBtn.Font, zoneMinusBtn.TextSize, zoneMinusBtn.ZIndex = UDim2.new(0.14, 0, 1, 0), UDim2.new(0.47, 0, 0, 0), Color3.fromRGB(36, 42, 62), "-", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 12, 14; Instance.new("UICorner", zoneMinusBtn).CornerRadius = UDim.new(0, 6)
+local zoneLbl = Instance.new("TextLabel", tBar); zoneLbl.Size, zoneLbl.Position, zoneLbl.BackgroundColor3, zoneLbl.Text, zoneLbl.TextColor3, zoneLbl.Font, zoneLbl.TextSize, zoneLbl.ZIndex = UDim2.new(0.23, 0, 1, 0), UDim2.new(0.62, 0, 0, 0), Color3.fromRGB(24, 28, 42), "Zone 1", Color3.fromRGB(250, 204, 21), Enum.Font.GothamBlack, 9, 14; Instance.new("UICorner", zoneLbl).CornerRadius = UDim.new(0, 6)
+local zonePlusBtn = Instance.new("TextButton", tBar); zonePlusBtn.Size, zonePlusBtn.Position, zonePlusBtn.BackgroundColor3, zonePlusBtn.Text, zonePlusBtn.TextColor3, zonePlusBtn.Font, zonePlusBtn.TextSize, zonePlusBtn.ZIndex = UDim2.new(0.14, 0, 1, 0), UDim2.new(0.86, 0, 0, 0), Color3.fromRGB(36, 42, 62), "+", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 12, 14; Instance.new("UICorner", zonePlusBtn).CornerRadius = UDim.new(0, 6)
+local skipTreeBtn = Instance.new("TextButton", treePage); skipTreeBtn.Size, skipTreeBtn.Position, skipTreeBtn.BackgroundColor3, skipTreeBtn.Text, skipTreeBtn.TextColor3, skipTreeBtn.Font, skipTreeBtn.TextSize, skipTreeBtn.ZIndex = UDim2.new(0.49, -2, 0, 28), UDim2.fromOffset(0, 34), Color3.fromRGB(217, 119, 6), "⏭ تخطي الحالية", Color3.new(1, 1, 1), Enum.Font.GothamBold, 9.5, 14; Instance.new("UICorner", skipTreeBtn).CornerRadius = UDim.new(0, 6)
+local clearSkipBtn = Instance.new("TextButton", treePage); clearSkipBtn.Size, clearSkipBtn.Position, clearSkipBtn.BackgroundColor3, clearSkipBtn.Text, clearSkipBtn.TextColor3, clearSkipBtn.Font, clearSkipBtn.TextSize, clearSkipBtn.ZIndex = UDim2.new(0.49, -2, 0, 28), UDim2.fromOffset(0.51 * 256, 34), Color3.fromRGB(37, 99, 235), "♻ إعادة المتخطاة", Color3.new(1, 1, 1), Enum.Font.GothamBold, 9.5, 14; Instance.new("UICorner", clearSkipBtn).CornerRadius = UDim.new(0, 6)
+local treeStatsLbl = Instance.new("TextLabel", treePage); treeStatsLbl.Size, treeStatsLbl.Position, treeStatsLbl.BackgroundColor3, treeStatsLbl.Text, treeStatsLbl.TextColor3, treeStatsLbl.Font, treeStatsLbl.TextSize, treeStatsLbl.TextWrapped, treeStatsLbl.ZIndex = UDim2.new(1, 0, 1, -68), UDim2.fromOffset(0, 68), Color3.fromRGB(18, 21, 32), "• Strict Lock Chop (TreeZones)\n• تخطي تلقائي عند توقف الضرر", Color3.fromRGB(203, 213, 225), Enum.Font.GothamSemibold, 9.5, true, 13; Instance.new("UICorner", treeStatsLbl).CornerRadius = UDim.new(0, 7)
+
+local trainPage = Instance.new("Frame", panel); trainPage.Size, trainPage.Position, trainPage.BackgroundTransparency, trainPage.Visible, trainPage.ZIndex = UDim2.new(1, -10, 1, -115), UDim2.fromOffset(5, 111), 1, false, 12
+local trainToggleBtn = Instance.new("TextButton", trainPage); trainToggleBtn.Size, trainToggleBtn.BackgroundColor3, trainToggleBtn.Text, trainToggleBtn.TextColor3, trainToggleBtn.Font, trainToggleBtn.TextSize, trainToggleBtn.ZIndex = UDim2.new(1, 0, 0, 30), Color3.fromRGB(124, 45, 18), "🏋️ تدريب تلقائي: OFF", Color3.fromRGB(254, 240, 138), Enum.Font.GothamBlack, 10, 13; Instance.new("UICorner", trainToggleBtn).CornerRadius = UDim.new(0, 6)
+local feedToggleBtn = Instance.new("TextButton", trainPage); feedToggleBtn.Size, feedToggleBtn.Position, feedToggleBtn.BackgroundColor3, feedToggleBtn.Text, feedToggleBtn.TextColor3, feedToggleBtn.Font, feedToggleBtn.TextSize, feedToggleBtn.ZIndex = UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 35), Color3.fromRGB(190, 24, 93), "🍓 إطعام البيض: OFF", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 10, 13; Instance.new("UICorner", feedToggleBtn).CornerRadius = UDim.new(0, 6)
+local boostToggleBtn = Instance.new("TextButton", trainPage); boostToggleBtn.Size, boostToggleBtn.Position, boostToggleBtn.BackgroundColor3, boostToggleBtn.Text, boostToggleBtn.TextColor3, boostToggleBtn.Font, boostToggleBtn.TextSize, boostToggleBtn.ZIndex = UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 70), Color3.fromRGB(22, 163, 74), "⚡ تعزيز تلقائي (Full x-Boost): ON", Color3.new(1, 1, 1), Enum.Font.GothamBold, 9.5, 13; Instance.new("UICorner", boostToggleBtn).CornerRadius = UDim.new(0, 6)
+local trainStatsLbl = Instance.new("TextLabel", trainPage); trainStatsLbl.Size, trainStatsLbl.Position, trainStatsLbl.BackgroundColor3, trainStatsLbl.Text, trainStatsLbl.TextColor3, trainStatsLbl.Font, trainStatsLbl.TextSize, trainStatsLbl.TextWrapped, trainStatsLbl.ZIndex = UDim2.new(1, 0, 1, -106), UDim2.fromOffset(0, 106), Color3.fromRGB(18, 21, 32), "• Owner Lock: " .. player.Name .. "\n• وقفة جنب الخشب + Full x-Boost", Color3.fromRGB(203, 213, 225), Enum.Font.GothamSemibold, 9.5, true, 13; Instance.new("UICorner", trainStatsLbl).CornerRadius = UDim.new(0, 7)
+
+-- ===== نافذة الإعدادات المنفصلة (Sphinx Settings Hub) =====
+local I18N = {
+	EN = { Search = "Search", Chop = "Chop", Training = "Training", Feeding = "Feeding", PlayersSteal = "Players Steal", Player = "Player", AutoChop_T = "AutoChop", AutoChop_D = "Auto-chops trees in selected zone", InstantPrompt_T = "InstantPrompt", InstantPrompt_D = "Zero hold duration", AutoTrain_T = "AutoTrain", AutoTrain_D = "Stands at your training log", StopMut_T = "Stop training for mutations", StopMut_D = "Leaves log on mutation", AutoFeed_T = "AutoFeed", AutoFeed_D = "Auto-feeds your eggs", AutoBoost_T = "AutoBoost (Full x-Boost)", AutoBoost_D = "Triggers visible x-boost buttons", HideRunner_T = "HideRunner", HideRunner_D = "Hides character during steal", AntiAFK_T = "Anti-AFK", AntiAFK_D = "Prevents idle kick", FPSBoost_T = "FPS Boost", FPSBoost_D = "Disables shadows & particles", Noclip_T = "Auto Noclip", Noclip_D = "Disables collisions" },
+	AR = { Search = "بحث...", Chop = "تقطيع", Training = "تدريب", Feeding = "إطعام", PlayersSteal = "سرقة من اللاعبين", Player = "اللاعب", AutoChop_T = "تقطيع تلقائي", AutoChop_D = "يقطع الأشجار في المنطقة المحددة", InstantPrompt_T = "تفاعل فوري", InstantPrompt_D = "إلغاء وقت الانتظار", AutoTrain_T = "تدريب تلقائي", AutoTrain_D = "الوقوف عند خشب التدريب", StopMut_T = "إيقاف التدريب للطفرات", StopMut_D = "يغادر عند ظهور طفرة", AutoFeed_T = "إطعام تلقائي", AutoFeed_D = "يطعم بيضك تلقائياً", AutoBoost_T = "تعزيز تلقائي", AutoBoost_D = "يضغط أزرار المضاعفات", HideRunner_T = "إخفاء الشخصية", HideRunner_D = "يخفي الشخصية أثناء السرقة", AntiAFK_T = "منع الطرد", AntiAFK_D = "يمنع طردك من السيرفر", FPSBoost_T = "رفع الفريمات", FPSBoost_D = "يطفي الظلال والمؤثرات", Noclip_T = "اختراق تلقائي", Noclip_D = "يلغي التصادم" },
+}
+local function tr(key) local d = I18N[State.Lang] or I18N.EN; return d[key] or I18N.EN[key] or key end
+
+sphinxGui = Instance.new("ScreenGui")
+sphinxGui.Name, sphinxGui.ResetOnSpawn, sphinxGui.IgnoreGuiInset = "MaherHub_SphinxSettings", false, true
+sphinxGui.DisplayOrder, sphinxGui.ZIndexBehavior, sphinxGui.Enabled, sphinxGui.Parent = 2147483647, Enum.ZIndexBehavior.Sibling, false, playerGui
+
+local function makeDraggable(frame)
+	local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
+	frame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging, dragStart, startPos = true, input.Position, frame.Position
+			input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+		end
+	end)
+	frame.InputChanged:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input == dragInput then
+			local delta = input.Position - dragStart
+			frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+end
+
+local floatBtn = Instance.new("ImageButton", sphinxGui)
+floatBtn.Name, floatBtn.Size, floatBtn.Position = "SettingsPhotoButton", UDim2.fromOffset(48, 48), UDim2.new(0.5, -24, 0.08, 0)
+floatBtn.BackgroundColor3, floatBtn.ScaleType, floatBtn.AutoButtonColor, floatBtn.ZIndex = Color3.fromRGB(19, 20, 24), Enum.ScaleType.Crop, false, 100
+Instance.new("UICorner", floatBtn).CornerRadius = UDim.new(0, 10)
+local floatStroke = Instance.new("UIStroke", floatBtn); floatStroke.Color, floatStroke.Thickness = Color3.fromRGB(99, 102, 241), 1.6
+applyButtonImageSafe(floatBtn, CUSTOM_SETTINGS_ASSET_ID)
+makeDraggable(floatBtn)
+
+local win = Instance.new("Frame", sphinxGui)
+win.Size, win.Position = UDim2.fromOffset(560, 320), UDim2.new(0.5, -280, 0.5, -160)
+win.BackgroundColor3, win.BackgroundTransparency, win.Visible, win.ClipsDescendants, win.ZIndex = Color3.fromRGB(16, 17, 20), 0.35, false, true, 60
+Instance.new("UICorner", win).CornerRadius = UDim.new(0, 12)
+local winStroke = Instance.new("UIStroke", win); winStroke.Color, winStroke.Thickness = Color3.fromRGB(45, 48, 56), 1.2
+makeDraggable(win)
+
+local topBar = Instance.new("Frame", win); topBar.Size, topBar.Position, topBar.BackgroundColor3, topBar.BackgroundTransparency, topBar.BorderSizePixel, topBar.ZIndex = UDim2.new(1, 0, 0, 52), UDim2.fromOffset(0, 0), Color3.fromRGB(20, 21, 26), 0.55, 0, 65
+local brandTitle = Instance.new("TextLabel", topBar); brandTitle.Size, brandTitle.Position, brandTitle.BackgroundTransparency, brandTitle.Text, brandTitle.TextColor3, brandTitle.Font, brandTitle.TextSize, brandTitle.TextXAlignment, brandTitle.ZIndex = UDim2.new(0, 140, 0, 22), UDim2.fromOffset(16, 7), 1, "Sphinx", Color3.new(1, 1, 1), Enum.Font.GothamBold, 15, Enum.TextXAlignment.Left, 66
+local langBtn = Instance.new("TextButton", topBar); langBtn.Size, langBtn.Position, langBtn.BackgroundColor3, langBtn.Text, langBtn.TextColor3, langBtn.Font, langBtn.TextSize, langBtn.ZIndex = UDim2.fromOffset(52, 28), UDim2.new(1, -289, 0.5, -14), Color3.fromRGB(59, 130, 246), "🌐 AR", Color3.new(1, 1, 1), Enum.Font.GothamBold, 10, 66; Instance.new("UICorner", langBtn).CornerRadius = UDim.new(0, 7)
+local searchBox = Instance.new("TextBox", topBar); searchBox.Size, searchBox.Position, searchBox.BackgroundColor3, searchBox.PlaceholderText, searchBox.Text, searchBox.TextColor3, searchBox.Font, searchBox.TextSize, searchBox.ClearTextOnFocus, searchBox.ZIndex = UDim2.fromOffset(160, 28), UDim2.new(1, -228, 0.5, -14), Color3.fromRGB(32, 34, 40), "بحث...", "", Color3.new(1, 1, 1), Enum.Font.Gotham, 11, false, 66; Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 7)
+local winCloseBtn = Instance.new("TextButton", topBar); winCloseBtn.Size, winCloseBtn.Position, winCloseBtn.BackgroundTransparency, winCloseBtn.Text, winCloseBtn.TextColor3, winCloseBtn.Font, winCloseBtn.TextSize, winCloseBtn.ZIndex = UDim2.fromOffset(28, 28), UDim2.new(1, -30, 0.5, -14), 1, "✕", Color3.fromRGB(200, 204, 212), Enum.Font.GothamBold, 14, 66
+
+local sideBar = Instance.new("Frame", win); sideBar.Size, sideBar.Position, sideBar.BackgroundColor3, sideBar.BackgroundTransparency, sideBar.ZIndex = UDim2.new(0, 168, 1, -52), UDim2.fromOffset(0, 52), Color3.fromRGB(20, 21, 26), 0.78, 64
+local sideList = Instance.new("ScrollingFrame", sideBar); sideList.Size, sideList.Position, sideList.BackgroundTransparency, sideList.ZIndex = UDim2.new(1, -10, 1, -16), UDim2.fromOffset(5, 8), 1, 65; Instance.new("UIListLayout", sideList).Padding = UDim.new(0, 4)
+
+local contentArea = Instance.new("Frame", win); contentArea.Size, contentArea.Position, contentArea.BackgroundColor3, contentArea.BackgroundTransparency, contentArea.ZIndex = UDim2.new(1, -168, 1, -52), UDim2.fromOffset(168, 52), Color3.fromRGB(24, 25, 30), 0.45, 63
+local secTitle = Instance.new("TextLabel", contentArea); secTitle.Size, secTitle.Position, secTitle.BackgroundTransparency, secTitle.Text, secTitle.TextColor3, secTitle.Font, secTitle.TextSize, secTitle.TextXAlignment, secTitle.ZIndex = UDim2.new(1, -24, 0, 32), UDim2.fromOffset(14, 8), 1, "سرقة من اللاعبين", Color3.new(1, 1, 1), Enum.Font.GothamBold, 15, Enum.TextXAlignment.Left, 66
+local cardsScroll = Instance.new("ScrollingFrame", contentArea); cardsScroll.Size, cardsScroll.Position, cardsScroll.BackgroundTransparency, cardsScroll.ScrollBarThickness, cardsScroll.ZIndex = UDim2.new(1, -24, 1, -46), UDim2.fromOffset(12, 42), 1, 3, 65; Instance.new("UIListLayout", cardsScroll).Padding = UDim.new(0, 8)
+
+local playersStealScroll = Instance.new("ScrollingFrame", contentArea)
+playersStealScroll.Size, playersStealScroll.Position, playersStealScroll.BackgroundTransparency, playersStealScroll.ScrollBarThickness, playersStealScroll.Visible, playersStealScroll.ZIndex = UDim2.new(1, -24, 1, -46), UDim2.fromOffset(12, 42), 1, 3, false, 65
+Instance.new("UIListLayout", playersStealScroll).Padding = UDim.new(0, 6)
+
+local pages = { Chop = {}, Training = {}, Feeding = {}, Player = {} }
+local activePageName = "PlayersSteal"
+local navButtons, toggleUpdaters = {}, {}
+
+local function addToggleCard(pageName, titleKey, descKey, getter, setter)
+	local card = Instance.new("Frame", cardsScroll); card.Size, card.BackgroundColor3, card.ZIndex = UDim2.new(1, -6, 0, 56), Color3.fromRGB(30, 32, 38), 66; Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
+	local tLbl = Instance.new("TextLabel", card); tLbl.Size, tLbl.Position, tLbl.BackgroundTransparency, tLbl.TextColor3, tLbl.Font, tLbl.TextSize, tLbl.TextXAlignment, tLbl.ZIndex = UDim2.new(1, -80, 0, 20), UDim2.fromOffset(12, 7), 1, Color3.new(1, 1, 1), Enum.Font.GothamBold, 12, Enum.TextXAlignment.Left, 67
+	local dLbl = Instance.new("TextLabel", card); dLbl.Size, dLbl.Position, dLbl.BackgroundTransparency, dLbl.TextColor3, dLbl.Font, dLbl.TextSize, dLbl.TextXAlignment, dLbl.ZIndex = UDim2.new(1, -80, 0, 22), UDim2.fromOffset(12, 27), 1, Color3.fromRGB(160, 165, 178), Enum.Font.Gotham, 9.5, Enum.TextXAlignment.Left, 67
+	local pill = Instance.new("TextButton", card); pill.Size, pill.Position, pill.Text, pill.ZIndex = UDim2.fromOffset(44, 24), UDim2.new(1, -56, 0.5, -12), "", 67; Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+	local knob = Instance.new("Frame", pill); knob.Size, knob.Position, knob.BackgroundColor3, knob.ZIndex = UDim2.fromOffset(18, 18), UDim2.fromOffset(3, 3), Color3.new(1, 1, 1), 68; Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+	local function refresh()
+		tLbl.Text, dLbl.Text = tr(titleKey), tr(descKey)
+		local on = getter()
+		pill.BackgroundColor3 = on and Color3.fromRGB(99, 102, 241) or Color3.fromRGB(68, 72, 82)
+		knob.Position = on and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3)
+	end
+	table.insert(toggleUpdaters, refresh)
+	pill.MouseButton1Click:Connect(function() setter(not getter()); refresh(); if updateButtonsUI then updateButtonsUI() end end)
+	table.insert(pages[pageName], { Frame = card, TitleKey = titleKey, Refresh = refresh })
+end
+
+addToggleCard("Chop", "AutoChop_T", "AutoChop_D", function() return State.AutoChop end, function(v) State.AutoChop = v; if v then State.AutoTrain, State.AutoFeed, State.AutoSteal = false, false, false end; if restartLoop then restartLoop(v and "▶ Chop started..." or "⏹ Chop stopped") end end)
+addToggleCard("Chop", "InstantPrompt_T", "InstantPrompt_D", function() return State.InstantPrompt end, function(v) State.InstantPrompt = v end)
+addToggleCard("Training", "AutoTrain_T", "AutoTrain_D", function() return State.AutoTrain end, function(v) State.AutoTrain = v; if v then State.AutoChop, State.AutoFeed, State.AutoSteal = false, false, false end; if restartLoop then restartLoop(v and "🏋️ Train started..." or "⏹ Train stopped") end end)
+addToggleCard("Training", "StopMut_T", "StopMut_D", function() return State.StopTrainingForMutations end, function(v) State.StopTrainingForMutations = v end)
+addToggleCard("Feeding", "AutoFeed_T", "AutoFeed_D", function() return State.AutoFeed end, function(v) State.AutoFeed = v; if v then State.AutoChop, State.AutoTrain, State.AutoSteal = false, false, false end; if restartLoop then restartLoop(v and "🍓 Feed started..." or "⏹ Feed stopped") end end)
+addToggleCard("Feeding", "AutoBoost_T", "AutoBoost_D", function() return State.AutoBoost end, function(v) State.AutoBoost = v end)
+addToggleCard("Player", "HideRunner_T", "HideRunner_D", function() return State.HideRunner end, function(v) State.HideRunner = v end)
+addToggleCard("Player", "AntiAFK_T", "AntiAFK_D", function() return State.AntiAFK end, function(v) State.AntiAFK = v end)
+addToggleCard("Player", "FPSBoost_T", "FPSBoost_D", function() return State.FPSBoost end, function(v) State.FPSBoost = v; pcall(function() Lighting.GlobalShadows = not v end) end)
+addToggleCard("Player", "Noclip_T", "Noclip_D", function() return State.AutoNoclip end, function(v) State.AutoNoclip = v; setNoclip(v and isAnyAutoActive()) end)
+
+rebuildPlayersStealList = function()
+	for _, c in ipairs(playersStealScroll:GetChildren()) do
+		if c:IsA("Frame") or c:IsA("TextLabel") then c:Destroy() end
+	end
+	local q = string.lower(searchBox.Text or "")
+	local list = scanPlayersHoldingFruit()
+	local shown = 0
+	for _, entry in ipairs(list) do
+		local combo = string.lower(entry.PlayerName .. " " .. entry.Username .. " " .. entry.FruitName .. " " .. entry.Rarity)
+		if q == "" or combo:find(q, 1, true) then
+			shown += 1
+			local row = Instance.new("Frame", playersStealScroll); row.Size, row.BackgroundColor3, row.ZIndex = UDim2.new(1, -6, 0, 58), Color3.fromRGB(30, 32, 38), 66; Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+			local preview = Instance.new("Frame", row); preview.Size, preview.Position, preview.BackgroundColor3, preview.ZIndex = UDim2.fromOffset(44, 44), UDim2.new(0, 6, 0.5, -22), Color3.fromRGB(20, 22, 28), 67; Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 6)
+			attachFruitPreview(preview, { Name = entry.FruitName, Instance = entry.Tool, Image = entry.Image })
+			local zoneTag = entry.InsideHome and "[داخل بيته]" or "[خارج بيته]"
+			local pLbl = Instance.new("TextLabel", row); pLbl.Size, pLbl.Position, pLbl.BackgroundTransparency, pLbl.RichText, pLbl.Text, pLbl.TextColor3, pLbl.Font, pLbl.TextSize, pLbl.TextXAlignment, pLbl.TextTruncate, pLbl.ZIndex = UDim2.new(1, -138, 0, 18), UDim2.fromOffset(56, 5), 1, false, string.format("👤 %s %s", entry.PlayerName, zoneTag), Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 67
+			local fLbl = Instance.new("TextLabel", row); fLbl.Size, fLbl.Position, fLbl.BackgroundTransparency, fLbl.RichText, fLbl.Text, fLbl.TextColor3, fLbl.Font, fLbl.TextSize, fLbl.TextXAlignment, fLbl.TextTruncate, fLbl.ZIndex = UDim2.new(1, -138, 0, 16), UDim2.fromOffset(56, 23), 1, false, string.format("🍓 %s (%s)", entry.FruitName, entry.Rarity), Color3.fromRGB(250, 204, 21), Enum.Font.GothamSemibold, 9.5, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 67
+			local prLbl = Instance.new("TextLabel", row); prLbl.Size, prLbl.Position, prLbl.BackgroundTransparency, prLbl.RichText, prLbl.Text, prLbl.TextColor3, prLbl.Font, prLbl.TextSize, prLbl.TextXAlignment, prLbl.ZIndex = UDim2.new(1, -138, 0, 14), UDim2.fromOffset(56, 40), 1, false, string.format("💰 السعر: %s • %dm", entry.Price, entry.Distance), Color3.fromRGB(74, 222, 128), Enum.Font.GothamBold, 8.5, Enum.TextXAlignment.Left, 67
+			local stealBtn = Instance.new("TextButton", row); stealBtn.Size, stealBtn.Position, stealBtn.BackgroundColor3, stealBtn.Text, stealBtn.TextColor3, stealBtn.Font, stealBtn.TextSize, stealBtn.ZIndex = UDim2.fromOffset(74, 34), UDim2.new(1, -84, 0.5, -17), Color3.fromRGB(220, 38, 38), "⚡ سرقة", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 10.5, 67; Instance.new("UICorner", stealBtn).CornerRadius = UDim.new(0, 7)
+			stealBtn.MouseButton1Click:Connect(function() stealFromPlayer(entry) end)
+		end
+	end
+	if shown == 0 then
+		local empty = Instance.new("TextLabel", playersStealScroll); empty.Size, empty.BackgroundTransparency, empty.Text, empty.TextColor3, empty.Font, empty.TextSize, empty.ZIndex = UDim2.new(1, -6, 0, 48), 1, "لا يوجد لاعب ماسك فاكهة فوق راسه حالياً", Color3.fromRGB(160, 165, 178), Enum.Font.GothamBold, 11, 67
+	end
+	playersStealScroll.CanvasSize = UDim2.fromOffset(0, math.max(1, shown * 64 + 48))
+end
+
+local function rebuildSphinxPage()
+	local q = string.lower(searchBox.Text or "")
+	secTitle.Text, searchBox.PlaceholderText, langBtn.Text = tr(activePageName), tr("Search"), (State.Lang == "EN") and "🌐 EN" or "🌐 AR"
+	local isPlayersTab = (activePageName == "PlayersSteal")
+	cardsScroll.Visible, playersStealScroll.Visible = not isPlayersTab, isPlayersTab
+	if isPlayersTab then
+		rebuildPlayersStealList()
+	else
+		local cnt = 0
+		for pName, list in pairs(pages) do
+			for _, item in ipairs(list) do
+				local show = (pName == activePageName) and (q == "" or string.lower(tr(item.TitleKey)):find(q, 1, true) ~= nil)
+				item.Frame.Visible = show
+				if show then cnt += 1; item.Refresh() end
+			end
+		end
+		cardsScroll.CanvasSize = UDim2.fromOffset(0, math.max(1, cnt * 64))
+	end
+	for pName, info in pairs(navButtons) do
+		local active = (pName == activePageName)
+		info.Button.BackgroundTransparency = active and 0.35 or 0.82
+		info.Button.BackgroundColor3 = active and Color3.fromRGB(99, 102, 241) or Color3.fromRGB(20, 21, 26)
+		info.Label.Text = tr(pName)
+	end
+end
+
+for _, pName in ipairs({ "PlayersSteal", "Chop", "Training", "Feeding", "Player" }) do
+	local btn = Instance.new("TextButton", sideList); btn.Size, btn.BackgroundColor3, btn.BackgroundTransparency, btn.Text, btn.ZIndex = UDim2.new(1, 0, 0, 34), Color3.fromRGB(20, 21, 26), 0.82, "", 66; Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+	local lbl = Instance.new("TextLabel", btn); lbl.Size, lbl.Position, lbl.BackgroundTransparency, lbl.Text, lbl.TextColor3, lbl.Font, lbl.TextSize, lbl.TextXAlignment, lbl.ZIndex = UDim2.new(1, -12, 1, 0), UDim2.fromOffset(10, 0), 1, pName, Color3.new(1, 1, 1), Enum.Font.GothamMedium, 11, Enum.TextXAlignment.Left, 67
+	btn.MouseButton1Click:Connect(function() activePageName = pName; rebuildSphinxPage() end)
+	navButtons[pName] = { Button = btn, Label = lbl }
+end
+
+searchBox:GetPropertyChangedSignal("Text"):Connect(rebuildSphinxPage)
+floatBtn.MouseButton1Click:Connect(function() win.Visible = not win.Visible; if win.Visible then rebuildSphinxPage() end end)
+winCloseBtn.MouseButton1Click:Connect(function() win.Visible = false end)
+langBtn.MouseButton1Click:Connect(function() State.Lang = (State.Lang == "EN") and "AR" or "EN"; rebuildSphinxPage() end)
+syncSphinxUI = function() for _, fn in ipairs(toggleUpdaters) do pcall(fn) end; rebuildSphinxPage() end
+
+local function setSpeed(val)
+	local n = tonumber(val); if not n then return end
+	State.Speed = math.clamp(math.floor(n), 1, 500); speedBox.Text = tostring(State.Speed)
+end
+speedBox.FocusLost:Connect(function() setSpeed(speedBox.Text) end)
+
+updateButtonsUI = function()
+	autoBtn.Text, autoBtn.BackgroundColor3 = "Auto: " .. (State.AutoSteal and "ON" or "OFF"), State.AutoSteal and Color3.fromRGB(22, 163, 74) or Color3.fromRGB(153, 27, 27)
+	chopToggleBtn.Text, chopToggleBtn.BackgroundColor3 = State.AutoChop and "Chop: ON" or "Chop: OFF", State.AutoChop and Color3.fromRGB(22, 163, 74) or Color3.fromRGB(153, 27, 27)
+	trainToggleBtn.Text, trainToggleBtn.BackgroundColor3 = State.AutoTrain and "🏋️ تدريب تلقائي: ON" or "🏋️ تدريب تلقائي: OFF", State.AutoTrain and Color3.fromRGB(22, 163, 74) or Color3.fromRGB(124, 45, 18)
+	feedToggleBtn.Text, feedToggleBtn.BackgroundColor3 = State.AutoFeed and "🍓 إطعام البيض: ON" or "🍓 إطعام البيض: OFF", State.AutoFeed and Color3.fromRGB(22, 163, 74) or Color3.fromRGB(190, 24, 93)
+	boostToggleBtn.Text, boostToggleBtn.BackgroundColor3 = State.AutoBoost and "⚡ تعزيز تلقائي (Full x-Boost): ON" or "⚡ تعزيز تلقائي (Full x-Boost): OFF", State.AutoBoost and Color3.fromRGB(22, 163, 74) or Color3.fromRGB(71, 85, 105)
+	syncSphinxUI()
+end
+
+rebuildList = function(forceScan)
+	for _, c in ipairs(listFrame:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
+	local items = scanTargets(forceScan)
+	local show = math.min(#items, 25)
+	listFrame.CanvasSize = UDim2.fromOffset(0, math.max(1, show * 48))
+	for i = 1, show do
+		local it = items[i]
+		local row = Instance.new("Frame", listFrame); row.Size, row.BackgroundColor3, row.ZIndex = UDim2.new(1, -6, 0, 44), it.Fav and Color3.fromRGB(55, 45, 20) or Color3.fromRGB(28, 32, 48), 14; Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+		local preview = Instance.new("Frame", row); preview.Size, preview.Position, preview.BackgroundColor3, preview.ZIndex = UDim2.fromOffset(36, 36), UDim2.new(0, 4, 0.5, -18), Color3.fromRGB(18, 21, 32), 15; Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 6)
+		attachFruitPreview(preview, it)
+		local lbl = Instance.new("TextLabel", row); lbl.Size, lbl.Position, lbl.BackgroundTransparency, lbl.RichText, lbl.Text, lbl.TextColor3, lbl.Font, lbl.TextSize, lbl.TextXAlignment, lbl.TextTruncate, lbl.ZIndex = UDim2.new(1, -124, 1, 0), UDim2.fromOffset(45, 0), 1, false, string.format("%s • %s • %dm", stripRichText(it.Name), stripRichText(it.Rate), it.Distance), Color3.new(1, 1, 1), Enum.Font.GothamBold, 9, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 15
+		local stealBtn = Instance.new("TextButton", row); stealBtn.Size, stealBtn.Position, stealBtn.BackgroundColor3, stealBtn.Text, stealBtn.TextColor3, stealBtn.Font, stealBtn.TextSize, stealBtn.ZIndex = UDim2.fromOffset(48, 26), UDim2.new(1, -78, 0.5, -13), Color3.fromRGB(22, 163, 74), "Steal", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 9, 15; Instance.new("UICorner", stealBtn).CornerRadius = UDim.new(0, 5)
+		local favBtn = Instance.new("TextButton", row); favBtn.Size, favBtn.Position, favBtn.BackgroundColor3, favBtn.Text, favBtn.TextColor3, favBtn.Font, favBtn.TextSize, favBtn.ZIndex = UDim2.fromOffset(22, 26), UDim2.new(1, -26, 0.5, -13), it.Fav and Color3.fromRGB(234, 179, 8) or Color3.fromRGB(51, 65, 85), it.Fav and "★" or "☆", Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, 15; Instance.new("UICorner", favBtn).CornerRadius = UDim.new(0, 5)
+		stealBtn.MouseButton1Click:Connect(function() stealTarget(it) end)
+		favBtn.MouseButton1Click:Connect(function() State.Favorites[it.Path] = not State.Favorites[it.Path]; State.LastInteract = os.clock(); rebuildList(false) end)
+	end
+end
+
+local function startWorker(runId)
+	task.spawn(function()
+		while isAnyAutoActive() and runId == State.RunId and gui.Parent do
+			if State.AutoBoost then pcall(triggerBoostButtons) end
+			if State.Stealing or State.Busy then RunService.Heartbeat:Wait(); continue end
+			if State.AutoFeed then
+				State.Mode = "Feed"
+				local fruit = findFruitTool()
+				if not fruit then resetMotion(); setStatus("🍓 لا توجد فاكهة"); task.wait(0.8)
+				else
+					local egg, reason = findFeedableEgg()
+					if egg then
+						State.Busy, State.ActiveEggTarget = true, egg.Instance; State.CancelToken += 1; local token = State.CancelToken
+						setNoclip(true)
+						flyToGoal(function() local _, pos = getRealAnchor(egg.Instance); return pos and (pos + Vector3.new(0, 2.2, 0)) or nil end, State.Speed, 8, Config.FeedArriveDist, runId, token, function() return not (egg.Instance and egg.Instance.Parent ~= nil and getOwnershipStatus(egg.Instance) ~= "OTHER") end, false)
+						if State.AutoFeed and runId == State.RunId and token == State.CancelToken then feedEggTarget(egg.Instance, fruit); State.EggCooldown[egg.Instance] = os.clock(); task.wait(0.35) end
+						State.ActiveEggTarget, State.Busy = nil, false
+					else resetMotion(); setStatus("🍓 " .. tostring(reason)); task.wait(0.8) end
+				end
+			elseif State.AutoTrain then
+				State.Mode = "Train"
+				local target, reason = findMyTrainingWood()
+				if target then
+					State.Busy, State.ActiveTrainTarget = true, target.Instance; State.CancelToken += 1; local token = State.CancelToken
+					setNoclip(true)
+					flyToGoal(function()
+						local _, _, root = getChar()
+						local _, sidePos = getWoodSidePos(target.Instance, root)
+						if not sidePos then return nil end
+						if root and root.Position.Y < sidePos.Y - 1.5 then return Vector3.new(sidePos.X, sidePos.Y + 2.5, sidePos.Z) end
+						return sidePos
+					end, State.Speed, 8, Config.TrainArriveDist, runId, token, function() return not (target.Instance and target.Instance.Parent ~= nil and getOwnershipStatus(target.Instance) ~= "OTHER") end, false)
+					local char, _, root = getChar()
+					local bv = root and root:FindFirstChild("MaherChopBV")
+					while State.AutoTrain and runId == State.RunId and token == State.CancelToken and not State.Stealing do
+						char, _, root = getChar()
+						if root then
+							local _, sidePos = getWoodSidePos(target.Instance, root)
+							if sidePos and (root.Position - sidePos).Magnitude > 6 then flyToGoal(function() return sidePos end, State.Speed, 4, Config.TrainArriveDist, runId, token, nil, false) end
+							bv = root:FindFirstChild("MaherChopBV")
+							if bv then bv.Velocity = Vector3.zero end
+						end
+						triggerBoostButtons(); hitTrainTarget(target.Instance); task.wait(0.08)
+					end
+					State.ActiveTrainTarget, State.Busy = nil, false
+				else resetMotion(); setStatus("🏋️ " .. tostring(reason)); task.wait(0.6) end
+			elseif State.AutoChop then
+				State.Mode = "Chop"
+				local zone = State.ChopZone
+				local tree, count, tag = findBestTreeInZone(zone)
+				if tree then
+					State.Busy, State.ActiveTree = true, tree.Instance; State.CancelToken += 1; local token = State.CancelToken
+					State.LastZoneUsed, State.ClusterCenter = zone, tree.Position; setNoclip(true)
+					flyToGoal(function() local _, pos = getRealAnchor(tree.Instance); return pos and (pos + Vector3.new(0, 0.5, 0)) or nil end, State.Speed, 8, Config.ArriveDist, runId, token, function() return isBroken(tree.Instance) or isSkipped(tree.Instance) end, false)
+					local hits = 0
+					while State.AutoChop and runId == State.RunId and token == State.CancelToken and hits < Config.MaxHitsPerTree and not State.Stealing do
+						if isSkipped(tree.Instance) or isBroken(tree.Instance) then break end
+						hitTree(tree.Instance); hits += 1; RunService.Heartbeat:Wait()
+					end
+					State.ActiveTree, State.Busy = nil, false
+				else State.ClusterCenter = nil; resetMotion(); setStatus(string.format("Zone %d: 0 trees (%s)", zone, tostring(tag))); task.wait(0.25) end
+			elseif State.AutoSteal then
+				State.Mode = "Steal"
+				local now, items, nextItem = os.clock(), scanTargets(true), nil
+				for _, it in ipairs(items) do if (State.AttemptedSteal[it.Path] or 0) <= now and it.Instance and it.Instance.Parent then nextItem = it; break end end
+				if nextItem then
+					stealTarget(nextItem)
+					while (State.Busy or State.Stealing) and State.AutoSteal and runId == State.RunId do RunService.Heartbeat:Wait() end
+					task.wait(0.35)
+				else State.AutoSteal = false; updateButtonsUI(); setNoclip(false); restoreCameraAndState(); setStatus("✅ انتهت جميع الفواكه الحقيقية"); break end
+			end
+		end
+		if not State.Stealing then setNoclip(false); resetMotion() end
+		if runId == State.RunId then State.Busy, State.Mode = false, "Idle" end
+	end)
+end
+
+restartLoop = function(msg)
+	State.RunId += 1; State.CancelToken += 1; State.Busy = false
+	State.ActiveTree, State.ActiveTrainTarget, State.ActiveEggTarget = nil, nil, nil
+	if not State.Stealing then resetMotion() end
+	updateButtonsUI()
+	if isAnyAutoActive() then
+		setNoclip(true)
+		task.spawn(function() findTreeRemotes(true); findTrainRemotes(true); findFeedRemotes(true); findMyHomeRoot(true) end)
+		setStatus(msg); startWorker(State.RunId)
+	elseif not State.Stealing then setNoclip(false); setStatus("⏹ Stopped") end
+end
+
+local function setTab(tabName)
+	State.Tab = tabName
+	stealPage.Visible, treePage.Visible, trainPage.Visible = (tabName == "Steal"), (tabName == "Trees"), (tabName == "Train")
+	stealTabBtn.BackgroundColor3 = (tabName == "Steal") and Color3.fromRGB(220, 38, 38) or Color3.fromRGB(36, 42, 62)
+	treeTabBtn.BackgroundColor3 = (tabName == "Trees") and Color3.fromRGB(217, 119, 6) or Color3.fromRGB(36, 42, 62)
+	trainTabBtn.BackgroundColor3 = (tabName == "Train") and Color3.fromRGB(22, 163, 74) or Color3.fromRGB(36, 42, 62)
+end
+stealTabBtn.MouseButton1Click:Connect(function() setTab("Steal") end)
+treeTabBtn.MouseButton1Click:Connect(function() setTab("Trees") end)
+trainTabBtn.MouseButton1Click:Connect(function() setTab("Train") end)
+
+local function updateZone() zoneLbl.Text = "Zone " .. tostring(State.ChopZone); State.ClusterCenter, State.CacheZone = nil, nil end
+zoneMinusBtn.MouseButton1Click:Connect(function() State.ChopZone = (State.ChopZone <= 1) and Config.MaxZones or (State.ChopZone - 1); updateZone() end)
+zonePlusBtn.MouseButton1Click:Connect(function() State.ChopZone = (State.ChopZone >= Config.MaxZones) and 1 or (State.ChopZone + 1); updateZone() end)
+
+chopToggleBtn.MouseButton1Click:Connect(function() local now = os.clock(); if now - State.LastToggleClick < 0.2 then return end; State.LastToggleClick = now; State.AutoChop = not State.AutoChop; if State.AutoChop then State.AutoTrain, State.AutoFeed, State.AutoSteal = false, false, false end; restartLoop(State.AutoChop and "▶ Chop started..." or "⏹ Chop stopped") end)
+trainToggleBtn.MouseButton1Click:Connect(function() local now = os.clock(); if now - State.LastToggleClick < 0.2 then return end; State.LastToggleClick = now; State.AutoTrain = not State.AutoTrain; if State.AutoTrain then State.AutoChop, State.AutoFeed, State.AutoSteal = false, false, false end; restartLoop(State.AutoTrain and "🏋️ Train started..." or "⏹ Train stopped") end)
+feedToggleBtn.MouseButton1Click:Connect(function() local now = os.clock(); if now - State.LastToggleClick < 0.2 then return end; State.LastToggleClick = now; State.AutoFeed = not State.AutoFeed; if State.AutoFeed then State.AutoChop, State.AutoTrain, State.AutoSteal = false, false, false end; restartLoop(State.AutoFeed and "🍓 Feed started..." or "⏹ Feed stopped") end)
+boostToggleBtn.MouseButton1Click:Connect(function() State.AutoBoost = not State.AutoBoost; updateButtonsUI() end)
+
+skipTreeBtn.MouseButton1Click:Connect(function() if State.ActiveTree then State.Skipped[State.ActiveTree] = os.clock() + 180 end; State.CancelToken += 1; State.ActiveTree, State.Busy = nil, false end)
+clearSkipBtn.MouseButton1Click:Connect(function() table.clear(State.Skipped); table.clear(State.AttemptedSteal); setStatus("♻ Skipped cleared") end)
+minBtn.MouseButton1Click:Connect(function() State.Open, panel.Visible, showBtn.Visible = false, false, true end)
+showBtn.MouseButton1Click:Connect(function() State.Open, panel.Visible, showBtn.Visible = true, true, false; rebuildList(true) end)
+sortBtn.MouseButton1Click:Connect(function() State.SortMode = (State.SortMode == "Value") and "Dist" or "Value"; sortBtn.Text = (State.SortMode == "Value") and "Sort: Val" or "Sort: Dist"; rebuildList(false) end)
+autoBtn.MouseButton1Click:Connect(function() State.AutoSteal = not State.AutoSteal; if State.AutoSteal then table.clear(State.AttemptedSteal); State.AutoChop, State.AutoTrain, State.AutoFeed = false, false, false end; restartLoop(State.AutoSteal and "⚡ Auto Steal ON" or "⏹ Auto Steal OFF") end)
+decoyBtn.MouseButton1Click:Connect(function() State.DecoyMode = not State.DecoyMode; decoyBtn.Text = "Decoy: " .. (State.DecoyMode and "ON" or "OFF") end)
+eggsBtn.MouseButton1Click:Connect(function() State.EggsMode = (State.EggsMode == "All") and "NoEggs" or "All"; eggsBtn.Text = "Eggs: " .. State.EggsMode; rebuildList(true) end)
+stopBtn.MouseButton1Click:Connect(function() State.AutoSteal, State.AutoChop, State.AutoTrain, State.AutoFeed, State.Stealing = false, false, false, false, false; State.StealToken += 1; restartLoop("⏹ Stopped"); restoreCameraAndState() end)
+
+player.Idled:Connect(function() if State.AntiAFK then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.zero) end) end end)
+
+task.spawn(function()
+	task.wait(5)
+	if not gui.Parent or not sphinxGui.Parent then return end
+	findTreeRemotes(true); findTrainRemotes(true); findFeedRemotes(true)
+	detectAutoSafeZone(true)
+	rebuildList(true)
+	syncSphinxUI()
+	gui.Enabled, sphinxGui.Enabled = true, true
+end)
+
+task.spawn(function()
+	while task.wait(0.1) do
+		if not gui.Parent or not sphinxGui.Parent then break end
+		if sphinxGui.Enabled and win.Visible and activePageName == "PlayersSteal" and not State.Stealing then
+			pcall(rebuildPlayersStealList)
+		end
+	end
+end)
+
+task.spawn(function()
+	while task.wait(1.5) do
+		if not gui.Parent then break end
+		if gui.Enabled and panel.Visible and State.Tab == "Steal" and not State.Busy and not State.Stealing and (os.clock() - State.LastInteract) >= 0.5 then
+			pcall(rebuildList, false)
+		end
+	end
+end)
+
+player.CharacterAdded:Connect(function()
+	if State.Stealing then return end
+	State.RunId += 1; State.CancelToken += 1; State.Busy = false
+	setNoclip(false); restoreCameraAndState()
+	if isAnyAutoActive() then task.delay(0.5, function() if isAnyAutoActive() then startWorker(State.RunId) end end) end
+end)
