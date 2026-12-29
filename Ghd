@@ -1,4 +1,4 @@
--- ماهر هاب | Steal Panel + Sphinx Settings Hub (ID 94583302409779) + Overhead Fruit Scanner & Clean UI
+-- ماهر هاب | Ground & Underground Fruits + Anti-Empty Cache + Original XP + Strong Image Resolver
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -27,17 +27,20 @@ local Config = {
 	FlyHeight = 24,
 	TrainArriveDist = 2.8,
 	FeedArriveDist = 4.2,
-	ScanInterval = 1.2,
+	ScanInterval = 1.0,
 	AxeKeywords = { "axe", "hatchet", "saw", "chainsaw", "chop", "pick", "فأس" },
 	StickKeywords = { "stick", "bat", "club", "wand", "staff", "cane", "hammer", "glove", "punch", "عصا", "مضرب" },
 	TrainToolKeywords = { "bat", "glove", "fist", "punch", "stick", "club", "hammer", "axe", "train", "مضرب", "فأس" },
 	FruitKeywords = {
 		"fruit", "berry", "strawberry", "apple", "banana", "melon", "watermelon",
 		"grape", "peach", "pear", "cherry", "mango", "starfruit", "pepper", "crop",
-		"food", "feed", "snack", "giant", "فاكهة", "فواكه", "فراولة", "تفاح", "موز"
+		"food", "feed", "snack", "giant", "dragon", "pineapple", "coconut", "lemon",
+		"orange", "kiwi", "plum", "fig", "cacao", "bean", "pumpkin", "corn", "carrot",
+		"mushroom", "lotus", "candy", "void", "cosmic", "divine", "godly", "mythic",
+		"legendary", "secret", "prismatic", "celestial", "brainrot", "mutation",
+		"فاكهة", "فواكه", "فراولة", "تفاح", "موز"
 	},
 	EggTargetKeywords = { "egg", "hatch", "incubator", "nest", "pedestal", "stand", "slot", "feed", "بيض", "بيضة", "فقس" },
-	EggBlockedKeywords = { "shop", "robux", "bundle", "leader", "spawn", "lobby", "sign" },
 	FeedRemoteKeywords = { "feed", "egg", "fruit", "nourish", "eat", "give", "apply", "طعام", "إطعام", "بيض" },
 	TrainTargetKeywords = { "training", "train", "dummy", "log", "wood", "target", "bag", "punch", "doll", "plank", "خشب", "تدريب" },
 	TrainBlockedKeywords = { "shop", "gui", "ui", "button", "sign", "leaderboard", "spawn", "lobby", "egg", "pet", "fence", "wall" },
@@ -54,20 +57,18 @@ local Config = {
 	BoostBlocked = { "shop", "buy", "robux", "bundle", "christmas", "close", "exit", "cancel", "settings", "index", "maherhub", "القوة" },
 	TrunkNames = { "trunk", "log", "wood", "stem", "base", "hitbox", "core", "root" },
 	OwnerKeys = { "owner", "ownerid", "userid", "player", "plotowner", "creator", "username", "displayname" },
-	HardReject = {
-		"house", "home", "plot", "base", "door", "gate", "wall", "roof",
-		"floor", "fence", "stairs", "shop", "spawn", "lobby", "portal",
-		"sign", "button", "pad", "zone", "terrain", "baseplate", "leaderboard",
-		"tree", "trunk", "leaf", "leaves", "dummy", "npc"
+	StrictNonFruit = {
+		"baseplate", "terrain", "spawnlocation", "leaderboard", "portal",
+		"door", "gate", "wall", "roof", "floor", "fence", "stairs", "dummy", "npc"
 	},
-	JunkNames = { "part", "meshpart", "unionoperation", "hitbox", "stem", "trunk", "root", "collider" },
+	JunkNames = { "part", "meshpart", "unionoperation", "hitbox", "stem", "trunk", "root", "collider", "handle", "model" },
+	BaseZoneKeywords = { "base", "home", "house", "plot", "camp", "slot", "pedestal", "incubator", "nest", "بيت", "قاعدة" },
 }
 
 local State = {
 	Open = true,
 	Tab = "Steal",
 	Lang = "AR",
-	HiddenAll = false,
 	AutoSteal = false,
 	AutoChop = false,
 	AutoTrain = false,
@@ -81,7 +82,7 @@ local State = {
 	ChopZone = 1,
 	DecoyMode = true,
 	HideRunner = false,
-	EggsMode = "All",
+	EggsMode = "NoEggs",
 	SortMode = "Value",
 	Speed = 160,
 	StealCooldown = 30,
@@ -99,6 +100,7 @@ local State = {
 	LastInteract = 0,
 	LastScanTime = 0,
 	CachedTargets = {},
+	LastGoodTargets = {},
 	AttemptedSteal = {},
 	Skipped = {},
 	Recent = {},
@@ -143,6 +145,37 @@ end
 local function extractAssetId(val)
 	local id = tostring(val or ""):match("%d+")
 	return (id and id ~= "" and id ~= "0") and ("rbxassetid://" .. id) or nil
+end
+
+local function formatCompactUnit(n, prefix)
+	if type(n) ~= "number" or n <= 0 then return nil end
+	prefix = prefix or ""
+	local suffixes = {
+		{ 1e21, "Sx" }, { 1e18, "Qi" }, { 1e15, "Qa" }, { 1e12, "T" },
+		{ 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" }
+	}
+	for _, pair in ipairs(suffixes) do
+		if n >= pair[1] then
+			return string.format("%s%.2f%s", prefix, n / pair[1], pair[2]):gsub("%.00", "")
+		end
+	end
+	return prefix .. tostring(math.floor(n))
+end
+
+local function parseMult(text)
+	local clean = stripRichText(text or "")
+	local num = tonumber(clean:match("([%d%.]+)")) or 0
+	if num <= 0 then return 0 end
+	local l = string.lower(clean)
+	if l:find("sx") then num *= 1e21
+	elseif l:find("qi") then num *= 1e18
+	elseif l:find("qa") then num *= 1e15
+	elseif l:find("t") then num *= 1e12
+	elseif l:find("b") then num *= 1e9
+	elseif l:find("m") then num *= 1e6
+	elseif l:find("k") then num *= 1e3
+	end
+	return num
 end
 
 local function resolveImageId(rawId)
@@ -193,7 +226,7 @@ local function getChar()
 	return c, c:FindFirstChildOfClass("Humanoid"), c:FindFirstChild("HumanoidRootPart")
 end
 
--- ===== قفل الملكية =====
+-- ===== قفل الملكية ومنع بيوت اللاعبين =====
 local function matchesMeText(val)
 	if val == nil then return false end
 	local s = string.lower(tostring(val))
@@ -243,6 +276,24 @@ local function getOwnershipStatus(obj)
 		cur = cur.Parent
 	end
 	return sawOther and "OTHER" or "NONE", nil
+end
+
+local function isInsideAnyPlayerBase(obj)
+	if not obj or not obj.Parent then return false end
+	local ownerStatus = getOwnershipStatus(obj)
+	if ownerStatus == "OTHER" then return true end
+	local cur = obj.Parent
+	for _ = 1, 12 do
+		if not cur or cur == Workspace then break end
+		local n = string.lower(cur.Name)
+		for _, kw in ipairs(Config.BaseZoneKeywords) do
+			if n:find(kw, 1, true) then
+				return true
+			end
+		end
+		cur = cur.Parent
+	end
+	return false
 end
 
 -- ===== Remotes =====
@@ -838,14 +889,7 @@ restoreCameraAndState = function()
 	State.SavedCameraType, State.SavedCameraSubject = nil, nil
 end
 
--- ===== مسح الفواكه الحقيقية فقط + استخراج الصور =====
-local function parseMult(text)
-	local num = tonumber((text or ""):match("([%d%.]+)")) or 0
-	local l = string.lower(text or "")
-	if l:find("b/s") or l:find("b") then num *= 1e9 elseif l:find("m/s") or l:find("m") then num *= 1e6 elseif l:find("k/s") or l:find("k") then num *= 1e3 elseif l:find("sp") then num *= 1e12 end
-	return num
-end
-
+-- ===== فحص الفواكه الأرضية وتحت الأرض + XP الأصلي + تقوية الصور =====
 local function getInfo(obj)
 	if not obj or not obj.Parent or not obj:IsDescendantOf(Workspace) then return nil, nil end
 	if obj:IsA("BasePart") then
@@ -860,18 +904,134 @@ local function getInfo(obj)
 	return nil, nil
 end
 
+local function isFruitLikeName(name)
+	local s = string.lower(stripRichText(name or ""))
+	if s == "" then return false end
+	for _, kw in ipairs(Config.FruitKeywords) do
+		if s:find(kw, 1, true) then return true end
+	end
+	return false
+end
+
+local function isEggName(name)
+	local s = string.lower(stripRichText(name or ""))
+	for _, kw in ipairs(Config.EggTargetKeywords) do
+		if s:find(kw, 1, true) then return true end
+	end
+	return false
+end
+
+local function isStealableGroundOrUndergroundFruit(obj, labelName, combinedText)
+	if not obj or not obj.Parent then return false end
+	if isInsideAnyPlayerBase(obj) then return false end
+
+	local nLower = string.lower(obj.Name)
+	local fullLower = string.lower(obj:GetFullName() .. " " .. tostring(combinedText or ""))
+	for _, w in ipairs(Config.StrictNonFruit) do
+		if nLower == w or fullLower:find("treezones", 1, true) then return false end
+	end
+
+	if isEggName(obj.Name) or isEggName(labelName) then
+		return false
+	end
+
+	local hasPrompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
+	local hasTouch = obj:FindFirstChildWhichIsA("TouchTransmitter", true) ~= nil
+	local hasClick = obj:FindFirstChildWhichIsA("ClickDetector", true) ~= nil
+	local isToolDrop = obj:IsA("Tool") and obj.Parent == Workspace
+	local stealable = hasPrompt or hasTouch or hasClick or isToolDrop
+	if not stealable then return false end
+
+	if not (isFruitLikeName(obj.Name) or isFruitLikeName(labelName) or isFruitLikeName(fullLower) or isToolDrop) then
+		return false
+	end
+
+	local pos = getInfo(obj)
+	if not pos then return false end
+	if pos.Y > 60 or pos.Y < -120 then return false end
+	return true
+end
+
+local function getOriginalXPInfo(obj)
+	if not obj then return "—", 0 end
+	local xpKeys = { "BaseXP", "OriginalXP", "XP", "Exp", "Experience", "EXP", "RewardXP", "FruitXP" }
+
+	for _, target in ipairs({ obj, obj.Parent }) do
+		if target and target ~= Workspace then
+			for _, key in ipairs(xpKeys) do
+				local v = target:GetAttribute(key)
+				if type(v) == "number" and v > 0 then
+					return formatCompactUnit(v, ""), v
+				elseif type(v) == "string" and v ~= "" then
+					local num = parseMult(v)
+					if num > 0 then return stripRichText(v), num end
+				end
+			end
+		end
+	end
+
+	for _, d in ipairs(obj:GetDescendants()) do
+		if d:IsA("NumberValue") or d:IsA("IntValue") or d:IsA("StringValue") then
+			local nl = string.lower(d.Name)
+			if nl:find("xp", 1, true) or nl:find("exp", 1, true) then
+				if type(d.Value) == "number" and d.Value > 0 then
+					return formatCompactUnit(d.Value, ""), d.Value
+				elseif type(d.Value) == "string" and d.Value ~= "" then
+					local num = parseMult(d.Value)
+					if num > 0 then return stripRichText(d.Value), num end
+				end
+			end
+		elseif d:IsA("TextLabel") and d.Text ~= "" then
+			local clean = stripRichText(d.Text)
+			local low = string.lower(clean)
+			if low:find("xp", 1, true) or low:find("exp", 1, true) then
+				local num = parseMult(clean)
+				if num > 0 then return clean, num end
+			end
+		end
+	end
+	return "—", 0
+end
+
 local function findFruitImageForName(fruitName, obj)
-	local key = string.lower(stripRichText(fruitName))
-	if State.ToolIconCache[key] then return State.ToolIconCache[key] end
+	local cleanKey = string.lower(stripRichText(fruitName):gsub("%b()", ""):gsub("%d+%.?%d*%%", ""):match("^%s*(.-)%s*$"))
+	if cleanKey ~= "" and State.ToolIconCache[cleanKey] then return State.ToolIconCache[cleanKey] end
 
 	if obj then
+		if obj:IsA("Tool") then
+			local icon = extractAssetId(obj.TextureId)
+			if icon then
+				if cleanKey ~= "" then State.ToolIconCache[cleanKey] = icon end
+				return icon
+			end
+		end
+		for _, attrKey in ipairs({ "Icon", "Image", "Texture", "Thumbnail", "AssetId" }) do
+			local av = obj:GetAttribute(attrKey)
+			local icon = extractAssetId(av)
+			if icon then
+				if cleanKey ~= "" then State.ToolIconCache[cleanKey] = icon end
+				return icon
+			end
+		end
 		for _, d in ipairs(obj:GetDescendants()) do
 			if d:IsA("ImageLabel") or d:IsA("ImageButton") then
 				local img = extractAssetId(d.Image)
-				if img then State.ToolIconCache[key] = img; return img end
+				if img then
+					if cleanKey ~= "" then State.ToolIconCache[cleanKey] = img end
+					return img
+				end
 			elseif d:IsA("Decal") or d:IsA("Texture") then
 				local tex = extractAssetId(d.Texture)
-				if tex then State.ToolIconCache[key] = tex; return tex end
+				if tex then
+					if cleanKey ~= "" then State.ToolIconCache[cleanKey] = tex end
+					return tex
+				end
+			elseif d:IsA("Tool") then
+				local icon = extractAssetId(d.TextureId)
+				if icon then
+					if cleanKey ~= "" then State.ToolIconCache[cleanKey] = icon end
+					return icon
+				end
 			end
 		end
 	end
@@ -880,30 +1040,94 @@ local function findFruitImageForName(fruitName, obj)
 		if container then
 			for _, d in ipairs(container:GetDescendants()) do
 				if d:IsA("Tool") then
-					local tn = string.lower(d.Name)
-					if key:find(tn, 1, true) or tn:find(key, 1, true) then
+					local tn = string.lower(stripRichText(d.Name))
+					if cleanKey ~= "" and (cleanKey:find(tn, 1, true) or tn:find(cleanKey, 1, true)) then
 						local icon = extractAssetId(d.TextureId)
-						if icon then State.ToolIconCache[key] = icon; return icon end
+						if icon then State.ToolIconCache[cleanKey] = icon; return icon end
+					end
+				elseif d:IsA("ImageLabel") or d:IsA("ImageButton") then
+					local dn = string.lower(stripRichText(d.Name))
+					if cleanKey ~= "" and dn:find(cleanKey, 1, true) then
+						local icon = extractAssetId(d.Image)
+						if icon then State.ToolIconCache[cleanKey] = icon; return icon end
 					end
 				end
 			end
 		end
 	end
+
+	if obj and obj:IsA("Model") then
+		local assetId = tostring(obj:GetAttribute("AssetId") or obj:GetAttribute("Id") or ""):match("%d+")
+		if assetId and assetId ~= "" and assetId ~= "0" then
+			local thumb = "rbxthumb://type=Asset&id=" .. assetId .. "&w=150&h=150"
+			if cleanKey ~= "" then State.ToolIconCache[cleanKey] = thumb end
+			return thumb
+		end
+	end
 	return nil
 end
 
+local function getOriginalPriceInfo(obj)
+	if not obj then return "—", 0 end
+	local priceKeys = { "BasePrice", "OriginalPrice", "Price", "Cost", "Worth", "Value", "Cash", "Money", "SellPrice" }
+
+	for _, target in ipairs({ obj, obj.Parent }) do
+		if target and target ~= Workspace then
+			for _, key in ipairs(priceKeys) do
+				local v = target:GetAttribute(key)
+				if type(v) == "number" and v > 0 then
+					return formatCompactUnit(v, "$"), v
+				elseif type(v) == "string" and v ~= "" then
+					local num = parseMult(v)
+					if num > 0 then return stripRichText(v), num end
+				end
+			end
+		end
+	end
+
+	for _, d in ipairs(obj:GetDescendants()) do
+		if d:IsA("NumberValue") or d:IsA("IntValue") or d:IsA("StringValue") then
+			local nl = string.lower(d.Name)
+			if nl:find("price", 1, true) or nl:find("cost", 1, true) or nl:find("value", 1, true) or nl:find("worth", 1, true) or nl:find("cash", 1, true) then
+				if type(d.Value) == "number" and d.Value > 0 then
+					return formatCompactUnit(d.Value, "$"), d.Value
+				elseif type(d.Value) == "string" and d.Value ~= "" then
+					local num = parseMult(d.Value)
+					if num > 0 then return stripRichText(d.Value), num end
+				end
+			end
+		end
+	end
+
+	local bestText, bestNum = nil, 0
+	for _, d in ipairs(obj:GetDescendants()) do
+		if d:IsA("TextLabel") and d.Text ~= "" then
+			local clean = stripRichText(d.Text)
+			if clean:find("%$") or string.lower(clean):find("/s") then
+				local num = parseMult(clean)
+				if num >= bestNum then
+					bestNum = num
+					bestText = clean
+				end
+			end
+		end
+	end
+	if bestText then return bestText, bestNum end
+	return "—", 0
+end
+
 local function extractFruitLabelInfo(obj)
-	local texts, bestName, bestRate = {}, nil, ""
+	local texts, bestName = {}, nil
 	for _, d in ipairs(obj:GetDescendants()) do
 		if d:IsA("TextLabel") and d.Text ~= "" then
 			local t = stripRichText(d.Text)
 			if t ~= "" and not t:match("^%d+:%d+$") then
 				table.insert(texts, t)
-				local tl = string.lower(t)
-				if tl:find("apple") or tl:find("banana") or tl:find("berry") or tl:find("melon") or tl:find("grape") or tl:find("mango") or tl:find("peach") or tl:find("pear") or tl:find("cherry") or tl:find("starfruit") or tl:find("pepper") or tl:find("giant") or t:find("%%") then
-					if not bestName or #t > #bestName then bestName = t end
+				if not t:find("%$") and not string.lower(t):find("/s") then
+					if isFruitLikeName(t) or (not bestName and #t >= 3) then
+						if not bestName or #t > #bestName then bestName = t end
+					end
 				end
-				if t:find("%$") or tl:find("/s") then bestRate = t end
 			end
 		end
 	end
@@ -911,46 +1135,25 @@ local function extractFruitLabelInfo(obj)
 	if not bestName then
 		local nLower = string.lower(obj.Name)
 		local isJunk = false
-		for _, j in ipairs(Config.JunkNames) do if nLower == j or nLower:find(j, 1, true) then isJunk = true; break end end
+		for _, j in ipairs(Config.JunkNames) do if nLower == j then isJunk = true; break end end
 		if not isJunk then bestName = stripRichText(obj.Name) end
 	end
-	return bestName, bestRate, combined
-end
-
-local function isRealFruitCandidate(obj, labelName, labelRate, combinedText)
-	local nLower = string.lower(obj.Name)
-	local fullLower = string.lower(obj:GetFullName() .. " " .. combinedText)
-
-	for _, w in ipairs(Config.HardReject) do
-		if fullLower:find(w, 1, true) then return false end
-	end
-
-	local hasPrompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
-	local hasTouch = obj:FindFirstChildWhichIsA("TouchTransmitter", true) ~= nil
-	local hasFruitKeyword = false
-	for _, kw in ipairs(Config.FruitKeywords) do
-		if fullLower:find(kw, 1, true) then hasFruitKeyword = true; break end
-	end
-
-	if (not labelName or labelName == "" or string.lower(labelName) == "part") and labelRate == "" then
-		return false
-	end
-	if not (hasPrompt or hasTouch or hasFruitKeyword or labelRate ~= "") then
-		return false
-	end
-	if obj:IsA("BasePart") and not hasPrompt and not hasTouch and nLower == "part" then
-		return false
-	end
-	return true
+	local priceText, priceNum = getOriginalPriceInfo(obj)
+	local xpText, xpNum = getOriginalXPInfo(obj)
+	return bestName, priceText, priceNum, xpText, xpNum, combined
 end
 
 local function scanTargets(force)
 	local now = os.clock()
-	if not force and (now - State.LastScanTime) < Config.ScanInterval and #State.CachedTargets > 0 then return State.CachedTargets end
-	State.LastScanTime = now
+	if not force and (now - State.LastScanTime) < Config.ScanInterval and #State.CachedTargets > 0 then
+		return State.CachedTargets
+	end
 	local _, _, root = getChar()
-	if not root then return {} end
+	if not root then
+		return (#State.LastGoodTargets > 0) and State.LastGoodTargets or State.CachedTargets
+	end
 
+	State.LastScanTime = now
 	local rawItems, seen = {}, {}
 	for _, obj in ipairs(Workspace:GetDescendants()) do
 		if (obj:IsA("Model") or obj:IsA("Tool") or obj:IsA("BasePart")) and not seen[obj] then
@@ -962,25 +1165,24 @@ local function scanTargets(force)
 			for _, plr in ipairs(Players:GetPlayers()) do if plr.Character and obj:IsDescendantOf(plr.Character) then isPlayer = true; break end end
 			if isPlayer then continue end
 
-			local labelName, labelRate, combined = extractFruitLabelInfo(obj)
-			if not isRealFruitCandidate(obj, labelName, labelRate, combined) then continue end
+			local labelName, priceText, priceNum, xpText, xpNum, combined = extractFruitLabelInfo(obj)
+			if not isStealableGroundOrUndergroundFruit(obj, labelName, combined) then continue end
 
 			local pos, size = getInfo(obj)
-			if pos and size and math.max(size.X, size.Y, size.Z) >= 0.8 and math.max(size.X, size.Y, size.Z) <= 24 then
-				local isEgg = string.lower(labelName .. " " .. combined):find("egg", 1, true) ~= nil
-				if State.EggsMode == "NoEggs" and isEgg then continue end
+			if pos and size and math.max(size.X, size.Y, size.Z) >= 0.4 then
 				seen[obj] = true
-				local rateText = labelRate ~= "" and labelRate or (isEgg and "Egg" or "Fruit")
+				local layerTag = (pos.Y < root.Position.Y - 4) and "⛏️ تحت الأرض" or "🌱 أرض"
 				table.insert(rawItems, {
 					Instance = obj,
 					Path = path,
-					Name = stripRichText(labelName),
-					Rate = stripRichText(rateText),
-					ValueScore = parseMult(rateText) + (State.Favorites[path] and 1e15 or 0),
+					Name = layerTag .. " • " .. stripRichText(labelName or obj.Name),
+					Rate = priceText,
+					XP = xpText,
+					ValueScore = priceNum + (xpNum * 0.01) + (State.Favorites[path] and 1e24 or 0),
 					Distance = math.floor((pos - root.Position).Magnitude),
 					Position = pos,
 					Fav = State.Favorites[path] == true,
-					Image = findFruitImageForName(labelName, obj),
+					Image = findFruitImageForName(labelName or obj.Name, obj),
 				})
 			end
 		end
@@ -990,13 +1192,15 @@ local function scanTargets(force)
 	for _, item in ipairs(rawItems) do
 		local merged = false
 		for _, existing in ipairs(deduped) do
-			if (existing.Position - item.Position).Magnitude <= 8.5 then
-				if #item.Name > #existing.Name and string.lower(existing.Name) == "part" then
-					existing.Name = item.Name
-					existing.Instance = item.Instance
-					existing.Image = item.Image or existing.Image
+			if (existing.Position - item.Position).Magnitude <= 5.0 and string.lower(existing.Name) == string.lower(item.Name) then
+				if existing.Rate == "—" and item.Rate ~= "—" then
+					existing.Rate = item.Rate
+					existing.ValueScore = item.ValueScore
 				end
-				if existing.Rate == "Fruit" and item.Rate ~= "Fruit" then existing.Rate = item.Rate end
+				if existing.XP == "—" and item.XP ~= "—" then
+					existing.XP = item.XP
+				end
+				existing.Image = existing.Image or item.Image
 				merged = true
 				break
 			end
@@ -1005,9 +1209,20 @@ local function scanTargets(force)
 	end
 
 	table.sort(deduped, function(a, b)
-		if State.SortMode == "Value" then if a.ValueScore == b.ValueScore then return a.Distance < b.Distance end; return a.ValueScore > b.ValueScore end
+		if State.SortMode == "Value" then
+			if a.ValueScore == b.ValueScore then return a.Distance < b.Distance end
+			return a.ValueScore > b.ValueScore
+		end
 		return a.Distance < b.Distance
 	end)
+
+	if #deduped > 0 then
+		State.CachedTargets = deduped
+		State.LastGoodTargets = deduped
+		return deduped
+	elseif #State.LastGoodTargets > 0 then
+		return State.LastGoodTargets
+	end
 	State.CachedTargets = deduped
 	return deduped
 end
@@ -1027,7 +1242,6 @@ local function attachFruitPreview(holder, item)
 		local vp = Instance.new("ViewportFrame", holder)
 		vp.Size, vp.BackgroundColor3, vp.BackgroundTransparency, vp.ZIndex = UDim2.fromScale(1, 1), Color3.fromRGB(16, 19, 30), 0.15, 16
 		Instance.new("UICorner", vp).CornerRadius = UDim.new(0, 6)
-
 		local okClone, clone = pcall(function()
 			obj.Archivable = true
 			local c = obj:Clone()
@@ -1041,9 +1255,7 @@ local function attachFruitPreview(holder, item)
 				end
 			end
 			clone.Parent = vp
-			local cam = Instance.new("Camera")
-			cam.Parent = vp
-			vp.CurrentCamera = cam
+			local cam = Instance.new("Camera"); cam.Parent = vp; vp.CurrentCamera = cam
 			local pos, size = getInfo(clone)
 			if pos and size then
 				local dist = math.max(size.X, size.Y, size.Z) * 1.8 + 2.5
@@ -1054,102 +1266,22 @@ local function attachFruitPreview(holder, item)
 	end
 
 	local fallback = Instance.new("TextLabel", holder)
-	fallback.Size, fallback.BackgroundTransparency, fallback.Text, fallback.TextSize, fallback.ZIndex = UDim2.fromScale(1, 1), 1, "🍎", 18, 16
+	fallback.Size, fallback.BackgroundTransparency, fallback.Text, fallback.TextSize, fallback.ZIndex = UDim2.fromScale(1, 1), 1, "🍓", 18, 16
 end
 
--- ===== رصد الفواكه المرفوعة فوق رؤوس اللاعبين (محدث) =====
-local function isFruitLikeName(name)
-	local s = string.lower(stripRichText(name or ""))
-	if s == "" then return false end
-	for _, kw in ipairs(Config.FruitKeywords) do
-		if s:find(kw, 1, true) then return true end
-	end
-	if s:find("brainrot", 1, true) or s:find("seed", 1, true) or s:find("mutation", 1, true) then
-		return true
-	end
-	return false
-end
-
-local function getToolPriceText(tool)
-	if not tool then return "—" end
-	local rawPrice = tool:GetAttribute("Price") or tool:GetAttribute("BasePrice") or tool:GetAttribute("Cost") or tool:GetAttribute("Value")
-	if type(rawPrice) == "number" and rawPrice > 0 then return "$" .. tostring(math.floor(rawPrice)) end
-	if type(rawPrice) == "string" and rawPrice ~= "" then return stripRichText(rawPrice) end
-	return "—"
-end
-
+-- ===== رصد الفواكه المرفوعة فوق رؤوس اللاعبين =====
 local function getOverheadFruitInfo(plr)
 	local char = plr and plr.Character
 	if not char then return nil end
-	local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
-	if not root then return nil end
-
-	-- 1) فحص Tool في الشخصية
 	local tool = char:FindFirstChildOfClass("Tool")
 	if tool then
 		local n = string.lower(tool.Name)
 		local isBlockedTool = false
-		for _, kw in ipairs(Config.AxeKeywords) do
-			if n:find(kw, 1, true) then isBlockedTool = true; break end
-		end
+		for _, kw in ipairs(Config.AxeKeywords) do if n:find(kw, 1, true) then isBlockedTool = true; break end end
 		if not isBlockedTool then
-			return {
-				SourceObj = tool,
-				FruitName = stripRichText(tool.Name),
-				Rarity = stripRichText(tostring(tool:GetAttribute("Rarity") or tool:GetAttribute("Tier") or "مرفوعة")),
-				Price = getToolPriceText(tool),
-				Image = findFruitImageForName(tool.Name, tool),
-			}
+			return { SourceObj = tool, FruitName = stripRichText(tool.Name), Rarity = "مرفوعة", Price = getOriginalPriceInfo(tool), XP = getOriginalXPInfo(tool), Image = findFruitImageForName(tool.Name, tool) }
 		end
 	end
-
-	-- 2) فحص مجسمات/أجزاء مرفوعة فوق الرأس أو مرتبطة باللاعب
-	local head = char:FindFirstChild("Head")
-	local refY = head and head.Position.Y or root.Position.Y
-	for _, obj in ipairs(char:GetChildren()) do
-		if (obj:IsA("Model") or obj:IsA("BasePart")) and not obj:IsA("Accessory") then
-			local pos = getInfo(obj)
-			if pos and (pos.Y >= refY - 0.5 or isFruitLikeName(obj.Name)) then
-				local nLower = string.lower(obj.Name)
-				if nLower ~= "humanoidrootpart" and nLower ~= "head" and not obj:FindFirstChildOfClass("Humanoid") then
-					return {
-						SourceObj = obj,
-						FruitName = stripRichText(obj.Name),
-						Rarity = "فوق الرأس",
-						Price = getToolPriceText(obj),
-						Image = findFruitImageForName(obj.Name, obj),
-					}
-				end
-			end
-		end
-	end
-
-	-- 3) فحص BillboardGui فوق الرأس يدل على فاكهة/سعر/سرقة
-	for _, d in ipairs(char:GetDescendants()) do
-		if d:IsA("BillboardGui") then
-			local labelText, priceText = nil, "—"
-			for _, lbl in ipairs(d:GetDescendants()) do
-				if lbl:IsA("TextLabel") and lbl.Text ~= "" then
-					local clean = stripRichText(lbl.Text)
-					if clean:find("%$") or string.lower(clean):find("/s") then
-						priceText = clean
-					elseif not labelText and #clean >= 2 then
-						labelText = clean
-					end
-				end
-			end
-			if labelText and (isFruitLikeName(labelText) or priceText ~= "—") then
-				return {
-					SourceObj = d.Adornee or d.Parent,
-					FruitName = labelText,
-					Rarity = "Billboard",
-					Price = priceText,
-					Image = findFruitImageForName(labelText, d),
-				}
-			end
-		end
-	end
-
 	return nil
 end
 
@@ -1161,8 +1293,6 @@ local function scanPlayersHoldingFruit()
 			local info = getOverheadFruitInfo(plr)
 			local tRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
 			if info and tRoot then
-				local insideHome = isPlayerInsideHomeOrBase(plr)
-				local dist = myRoot and math.floor((tRoot.Position - myRoot.Position).Magnitude) or 0
 				table.insert(results, {
 					Player = plr,
 					PlayerName = plr.DisplayName ~= "" and plr.DisplayName or plr.Name,
@@ -1171,8 +1301,9 @@ local function scanPlayersHoldingFruit()
 					FruitName = info.FruitName,
 					Rarity = info.Rarity,
 					Price = info.Price,
-					InsideHome = insideHome,
-					Distance = dist,
+					XP = info.XP,
+					InsideHome = isPlayerInsideHomeOrBase(plr),
+					Distance = myRoot and math.floor((tRoot.Position - myRoot.Position).Magnitude) or 0,
 					Image = info.Image,
 				})
 			end
@@ -1183,39 +1314,6 @@ local function scanPlayersHoldingFruit()
 		return a.Distance < b.Distance
 	end)
 	return results
-end
-
-local function findDroppedFruitNear(fruitName, nearPos)
-	local targetLower = string.lower(stripRichText(fruitName))
-	local bestObj, bestPos, bestScore = nil, nil, math.huge
-	for _, obj in ipairs(Workspace:GetDescendants()) do
-		if obj:IsA("Tool") and obj.Parent == Workspace then
-			local pos = getInfo(obj)
-			if pos then
-				local d = (pos - nearPos).Magnitude
-				local matchName = (targetLower ~= "" and string.lower(obj.Name):find(targetLower, 1, true) ~= nil)
-				local score = d - (matchName and 120 or 0)
-				if d <= 65 and score < bestScore then bestScore = score; bestObj = obj; bestPos = pos end
-			end
-		elseif (obj:IsA("Model") or obj:IsA("BasePart")) and not obj:FindFirstChildOfClass("Humanoid") then
-			local isPlayer = false
-			for _, plr in ipairs(Players:GetPlayers()) do if plr.Character and obj:IsDescendantOf(plr.Character) then isPlayer = true; break end end
-			if isPlayer then continue end
-			local nLower = string.lower(obj.Name)
-			local matchName = (targetLower ~= "" and nLower:find(targetLower, 1, true) ~= nil)
-			local hasPrompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
-			local hasTouch = obj:FindFirstChildWhichIsA("TouchTransmitter", true) ~= nil
-			if matchName or hasPrompt or hasTouch then
-				local pos = getInfo(obj)
-				if pos then
-					local d = (pos - nearPos).Magnitude
-					local score = d - (matchName and 140 or 0) - (hasPrompt and 40 or 0)
-					if d <= 45 and score < bestScore then bestScore = score; bestObj = obj; bestPos = pos end
-				end
-			end
-		end
-	end
-	return bestObj, bestPos
 end
 
 local function snapshotInv()
@@ -1261,80 +1359,6 @@ local function collectDroppedTarget(dropObj, fallbackPos, token, runId)
 	return hasNewTool()
 end
 
-local function stealFromPlayer(entry)
-	if State.Stealing then return end
-	local targetPlr = entry.Player
-	if not targetPlr or not targetPlr.Parent or not getOverheadFruitInfo(targetPlr) then return end
-
-	State.Stealing, State.Busy = true, true
-	State.AutoChop, State.AutoTrain, State.AutoFeed, State.AutoSteal = false, false, false, false
-	State.RunId += 1; State.CancelToken += 1; State.StealToken += 1
-	local token, runId = State.StealToken, State.RunId
-
-	local char, _, root = getChar()
-	local safePos = detectAutoSafeZone(false) or (root and root.Position)
-	if not safePos then setStatus("No SafeZone"); State.Busy, State.Stealing = false, false; return end
-
-	State.LastInteract = os.clock(); snapshotInv(); setNoclip(true)
-	task.spawn(function()
-		if State.DecoyMode and char and root then spawnDecoyAt(State.SafeZoneCFrame or CFrame.new(safePos)); lockCameraOnDecoyOrPos(safePos) end
-		if State.HideRunner then setCharacterHidden(true) end
-
-		local trackedFruitName, lastTargetPos = entry.FruitName, nil
-		setStatus("⚡ رايح لـ " .. entry.PlayerName .. " (" .. trackedFruitName .. ")")
-		flyToGoal(function()
-			local tRoot = targetPlr.Character and targetPlr.Character:FindFirstChild("HumanoidRootPart")
-			if tRoot then lastTargetPos = tRoot.Position end
-			return lastTargetPos
-		end, State.Speed, 14, 3.5, runId, token, function() return hasNewTool() end, true)
-
-		local gotIt, startHit = false, os.clock()
-		while token == State.StealToken and (os.clock() - startHit) < 7.0 do
-			char, _, root = getChar()
-			local tChar = targetPlr.Character
-			local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
-			local stillHolding = getOverheadFruitInfo(targetPlr)
-			if tRoot then lastTargetPos = tRoot.Position end
-			if not root or not tRoot or not stillHolding then break end
-
-			root.CFrame = CFrame.new(tRoot.Position - (tRoot.CFrame.LookVector * 1.2) + Vector3.new(0, 0.3, 0), tRoot.Position)
-			local stick = equipMatchingTool(Config.StickKeywords) or equipMatchingTool(Config.TrainToolKeywords)
-			if stick and stick.Parent == char then
-				pcall(function() stick:Activate() end)
-				pcall(function() VirtualUser:Button1Down(Vector2.zero, Workspace.CurrentCamera.CFrame) end)
-				task.delay(0.03, function() pcall(function() VirtualUser:Button1Up(Vector2.zero, Workspace.CurrentCamera.CFrame) end) end)
-			end
-			for _, d in ipairs(tChar:GetDescendants()) do
-				if d:IsA("ProximityPrompt") and d.Enabled and fireproximityprompt then pcall(function() if State.InstantPrompt then d.HoldDuration = 0 end; fireproximityprompt(d) end)
-				elseif d:IsA("ClickDetector") and fireclickdetector then pcall(function() fireclickdetector(d) end)
-				elseif d:IsA("TouchTransmitter") and d.Parent and d.Parent:IsA("BasePart") and firetouchinterest then pcall(function() firetouchinterest(root, d.Parent, 0); firetouchinterest(root, d.Parent, 1) end) end
-			end
-			if hasNewTool() then gotIt = true; break end
-			task.wait(0.08)
-		end
-
-		if not gotIt and lastTargetPos then
-			setStatus("🎯 تتبع الفاكهة الساقطة...")
-			local deadline = os.clock() + 3.0
-			while token == State.StealToken and os.clock() < deadline do
-				local dropObj, dropPos = findDroppedFruitNear(trackedFruitName, lastTargetPos)
-				if dropObj or dropPos then gotIt = collectDroppedTarget(dropObj, dropPos or lastTargetPos, token, runId); if gotIt then break end end
-				task.wait(0.1)
-			end
-		end
-
-		setStatus("↩ رجوع للمنطقة الآمنة...")
-		flyToGoal(function() return Vector3.new(safePos.X, safePos.Y + Config.FlyHeight * 0.65, safePos.Z) end, math.min(500, State.Speed * 1.25), 14, 6.0, runId, token, nil, true)
-		flyToGoal(function() return safePos end, math.min(500, State.Speed * 1.25), 3.0, 5.0, runId, token, nil, true)
-
-		setNoclip(false); restoreCameraAndState()
-		setStatus(gotIt and ("✅ سرقت " .. trackedFruitName .. " ورجعت!") or "↩ رجعت للمنطقة الآمنة")
-		State.LastInteract, State.Busy, State.Stealing = os.clock(), false, false
-		if rebuildPlayersStealList then pcall(rebuildPlayersStealList) end
-		if rebuildList then pcall(rebuildList, true) end
-	end)
-end
-
 local function stealTarget(item, onComplete)
 	if State.Stealing then return end
 	State.Stealing, State.Busy = true, true
@@ -1363,7 +1387,7 @@ local function stealTarget(item, onComplete)
 	end)
 end
 
--- ===== واجهة ماهر هاب الرئيسية (بدون زر العيون) =====
+-- ===== واجهة ماهر هاب الرئيسية =====
 gui = Instance.new("ScreenGui")
 gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "MaherHub_Legendary", false, true
 gui.DisplayOrder, gui.ZIndexBehavior, gui.Enabled, gui.Parent = 2147483647, Enum.ZIndexBehavior.Sibling, false, playerGui
@@ -1376,7 +1400,7 @@ Instance.new("UICorner", showBtn).CornerRadius = UDim.new(0, 9)
 local shStroke = Instance.new("UIStroke", showBtn); shStroke.Color, shStroke.Thickness = Color3.fromRGB(234, 179, 8), 1.5
 
 local panel = Instance.new("Frame", gui)
-panel.Size, panel.Position = UDim2.fromOffset(266, 314), UDim2.new(1, -330, 0.52, -157)
+panel.Size, panel.Position = UDim2.fromOffset(274, 322), UDim2.new(1, -335, 0.52, -161)
 panel.BackgroundColor3, panel.Active, panel.Draggable, panel.ZIndex = Color3.fromRGB(14, 16, 24), true, true, 10
 Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
 local pStroke = Instance.new("UIStroke", panel); pStroke.Color, pStroke.Thickness = Color3.fromRGB(234, 179, 8), 1.8
@@ -1391,7 +1415,7 @@ local sortBtn = Instance.new("TextButton", header); sortBtn.Size, sortBtn.Positi
 local minBtn = Instance.new("TextButton", header); minBtn.Size, minBtn.Position, minBtn.BackgroundColor3, minBtn.Text, minBtn.TextColor3, minBtn.Font, minBtn.TextSize, minBtn.ZIndex = UDim2.fromOffset(22, 22), UDim2.new(1, -26, 0.5, -11), Color3.fromRGB(17, 24, 39), "—", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 11, 13; Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 5)
 
 local tabBar = Instance.new("Frame", panel); tabBar.Size, tabBar.Position, tabBar.BackgroundColor3, tabBar.ZIndex = UDim2.new(1, -10, 0, 24), UDim2.fromOffset(5, 39), Color3.fromRGB(24, 28, 42), 12; Instance.new("UICorner", tabBar).CornerRadius = UDim.new(0, 6)
-local stealTabBtn = Instance.new("TextButton", tabBar); stealTabBtn.Size, stealTabBtn.Position, stealTabBtn.BackgroundColor3, stealTabBtn.Text, stealTabBtn.TextColor3, stealTabBtn.Font, stealTabBtn.TextSize, stealTabBtn.ZIndex = UDim2.new(0.33, -2, 1, -4), UDim2.fromOffset(2, 2), Color3.fromRGB(220, 38, 38), "⚡ سرقة", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 9.5, 13; Instance.new("UICorner", stealTabBtn).CornerRadius = UDim.new(0, 5)
+local stealTabBtn = Instance.new("TextButton", tabBar); stealTabBtn.Size, stealTabBtn.Position, stealTabBtn.BackgroundColor3, stealTabBtn.Text, stealTabBtn.TextColor3, stealTabBtn.Font, stealTabBtn.TextSize, stealTabBtn.ZIndex = UDim2.new(0.33, -2, 1, -4), UDim2.fromOffset(2, 2), Color3.fromRGB(220, 38, 38), "🍓 أرض/تحت", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 9, 13; Instance.new("UICorner", stealTabBtn).CornerRadius = UDim.new(0, 5)
 local treeTabBtn = Instance.new("TextButton", tabBar); treeTabBtn.Size, treeTabBtn.Position, treeTabBtn.BackgroundColor3, treeTabBtn.Text, treeTabBtn.TextColor3, treeTabBtn.Font, treeTabBtn.TextSize, treeTabBtn.ZIndex = UDim2.new(0.33, -2, 1, -4), UDim2.new(0.335, 0, 0, 2), Color3.fromRGB(36, 42, 62), "🪓 أشجار", Color3.fromRGB(226, 232, 240), Enum.Font.GothamBlack, 9.5, 13; Instance.new("UICorner", treeTabBtn).CornerRadius = UDim.new(0, 5)
 local trainTabBtn = Instance.new("TextButton", tabBar); trainTabBtn.Size, trainTabBtn.Position, trainTabBtn.BackgroundColor3, trainTabBtn.Text, trainTabBtn.TextColor3, trainTabBtn.Font, trainTabBtn.TextSize, trainTabBtn.ZIndex = UDim2.new(0.33, -2, 1, -4), UDim2.new(0.668, 0, 0, 2), Color3.fromRGB(36, 42, 62), "🏋️ تدريب", Color3.fromRGB(226, 232, 240), Enum.Font.GothamBlack, 9.5, 13; Instance.new("UICorner", trainTabBtn).CornerRadius = UDim.new(0, 5)
 
@@ -1400,13 +1424,12 @@ local speedLbl = Instance.new("TextLabel", speedBar); speedLbl.Size, speedLbl.Po
 local speedBox = Instance.new("TextBox", speedBar); speedBox.Size, speedBox.Position, speedBox.BackgroundColor3, speedBox.Text, speedBox.ClearTextOnFocus, speedBox.TextColor3, speedBox.Font, speedBox.TextSize, speedBox.ZIndex = UDim2.fromOffset(50, 18), UDim2.new(0.39, 0, 0.5, -9), Color3.fromRGB(12, 15, 24), tostring(State.Speed), false, Color3.fromRGB(74, 222, 128), Enum.Font.GothamBlack, 10, 13; Instance.new("UICorner", speedBox).CornerRadius = UDim.new(0, 4)
 local stopBtn = Instance.new("TextButton", speedBar); stopBtn.Size, stopBtn.Position, stopBtn.BackgroundColor3, stopBtn.Text, stopBtn.TextColor3, stopBtn.Font, stopBtn.TextSize, stopBtn.ZIndex = UDim2.fromOffset(64, 18), UDim2.new(1, -68, 0.5, -9), Color3.fromRGB(153, 27, 27), "⏹ إيقاف", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 9.5, 13; Instance.new("UICorner", stopBtn).CornerRadius = UDim.new(0, 4)
 
-statusLbl = Instance.new("TextLabel", panel); statusLbl.Size, statusLbl.Position, statusLbl.BackgroundTransparency, statusLbl.Text, statusLbl.TextColor3, statusLbl.Font, statusLbl.TextSize, statusLbl.TextXAlignment, statusLbl.TextTruncate, statusLbl.ZIndex = UDim2.new(1, -10, 0, 16), UDim2.fromOffset(5, 93), 1, "Ready • Owner Lock: " .. player.Name, Color3.fromRGB(125, 211, 252), Enum.Font.GothamBold, 9, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 13
+statusLbl = Instance.new("TextLabel", panel); statusLbl.Size, statusLbl.Position, statusLbl.BackgroundTransparency, statusLbl.Text, statusLbl.TextColor3, statusLbl.Font, statusLbl.TextSize, statusLbl.TextXAlignment, statusLbl.TextTruncate, statusLbl.ZIndex = UDim2.new(1, -10, 0, 16), UDim2.fromOffset(5, 93), 1, "Ready • Ground/Underground + XP", Color3.fromRGB(125, 211, 252), Enum.Font.GothamBold, 9, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 13
 
 local stealPage = Instance.new("Frame", panel); stealPage.Size, stealPage.Position, stealPage.BackgroundTransparency, stealPage.ZIndex = UDim2.new(1, -10, 1, -115), UDim2.fromOffset(5, 111), 1, 12
 local sBar = Instance.new("Frame", stealPage); sBar.Size, sBar.BackgroundTransparency, sBar.ZIndex = UDim2.new(1, 0, 0, 22), 1, 13
-local autoBtn = Instance.new("TextButton", sBar); autoBtn.Size, autoBtn.BackgroundColor3, autoBtn.Text, autoBtn.TextColor3, autoBtn.Font, autoBtn.TextSize, autoBtn.ZIndex = UDim2.new(0.33, -2, 1, 0), Color3.fromRGB(153, 27, 27), "Auto: OFF", Color3.new(1, 1, 1), Enum.Font.GothamBold, 8.5, 14; Instance.new("UICorner", autoBtn).CornerRadius = UDim.new(0, 5)
-local decoyBtn = Instance.new("TextButton", sBar); decoyBtn.Size, decoyBtn.Position, decoyBtn.BackgroundColor3, decoyBtn.Text, decoyBtn.TextColor3, decoyBtn.Font, decoyBtn.TextSize, decoyBtn.ZIndex = UDim2.new(0.33, -2, 1, 0), UDim2.new(0.335, 0, 0, 0), Color3.fromRGB(22, 163, 74), "Decoy: ON", Color3.new(1, 1, 1), Enum.Font.GothamBold, 8.5, 14; Instance.new("UICorner", decoyBtn).CornerRadius = UDim.new(0, 5)
-local eggsBtn = Instance.new("TextButton", sBar); eggsBtn.Size, eggsBtn.Position, eggsBtn.BackgroundColor3, eggsBtn.Text, eggsBtn.TextColor3, eggsBtn.Font, eggsBtn.TextSize, eggsBtn.ZIndex = UDim2.new(0.33, -2, 1, 0), UDim2.new(0.67, 0, 0, 0), Color3.fromRGB(37, 99, 235), "Eggs: All", Color3.new(1, 1, 1), Enum.Font.GothamBold, 8.5, 14; Instance.new("UICorner", eggsBtn).CornerRadius = UDim.new(0, 5)
+local autoBtn = Instance.new("TextButton", sBar); autoBtn.Size, autoBtn.BackgroundColor3, autoBtn.Text, autoBtn.TextColor3, autoBtn.Font, autoBtn.TextSize, autoBtn.ZIndex = UDim2.new(0.49, -2, 1, 0), Color3.fromRGB(153, 27, 27), "Auto: OFF", Color3.new(1, 1, 1), Enum.Font.GothamBold, 8.5, 14; Instance.new("UICorner", autoBtn).CornerRadius = UDim.new(0, 5)
+local decoyBtn = Instance.new("TextButton", sBar); decoyBtn.Size, decoyBtn.Position, decoyBtn.BackgroundColor3, decoyBtn.Text, decoyBtn.TextColor3, decoyBtn.Font, decoyBtn.TextSize, decoyBtn.ZIndex = UDim2.new(0.49, -2, 1, 0), UDim2.new(0.51, 0, 0, 0), Color3.fromRGB(22, 163, 74), "Decoy: ON", Color3.new(1, 1, 1), Enum.Font.GothamBold, 8.5, 14; Instance.new("UICorner", decoyBtn).CornerRadius = UDim.new(0, 5)
 
 local listFrame = Instance.new("ScrollingFrame", stealPage); listFrame.Size, listFrame.Position, listFrame.BackgroundColor3, listFrame.BorderSizePixel, listFrame.ScrollBarThickness, listFrame.CanvasSize, listFrame.ZIndex = UDim2.new(1, 0, 1, -26), UDim2.fromOffset(0, 26), Color3.fromRGB(18, 21, 32), 0, 3, UDim2.fromOffset(0, 0), 13; Instance.new("UICorner", listFrame).CornerRadius = UDim.new(0, 7); Instance.new("UIListLayout", listFrame).Padding = UDim.new(0, 4)
 
@@ -1417,7 +1440,7 @@ local zoneMinusBtn = Instance.new("TextButton", tBar); zoneMinusBtn.Size, zoneMi
 local zoneLbl = Instance.new("TextLabel", tBar); zoneLbl.Size, zoneLbl.Position, zoneLbl.BackgroundColor3, zoneLbl.Text, zoneLbl.TextColor3, zoneLbl.Font, zoneLbl.TextSize, zoneLbl.ZIndex = UDim2.new(0.23, 0, 1, 0), UDim2.new(0.62, 0, 0, 0), Color3.fromRGB(24, 28, 42), "Zone 1", Color3.fromRGB(250, 204, 21), Enum.Font.GothamBlack, 9, 14; Instance.new("UICorner", zoneLbl).CornerRadius = UDim.new(0, 6)
 local zonePlusBtn = Instance.new("TextButton", tBar); zonePlusBtn.Size, zonePlusBtn.Position, zonePlusBtn.BackgroundColor3, zonePlusBtn.Text, zonePlusBtn.TextColor3, zonePlusBtn.Font, zonePlusBtn.TextSize, zonePlusBtn.ZIndex = UDim2.new(0.14, 0, 1, 0), UDim2.new(0.86, 0, 0, 0), Color3.fromRGB(36, 42, 62), "+", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 12, 14; Instance.new("UICorner", zonePlusBtn).CornerRadius = UDim.new(0, 6)
 local skipTreeBtn = Instance.new("TextButton", treePage); skipTreeBtn.Size, skipTreeBtn.Position, skipTreeBtn.BackgroundColor3, skipTreeBtn.Text, skipTreeBtn.TextColor3, skipTreeBtn.Font, skipTreeBtn.TextSize, skipTreeBtn.ZIndex = UDim2.new(0.49, -2, 0, 28), UDim2.fromOffset(0, 34), Color3.fromRGB(217, 119, 6), "⏭ تخطي الحالية", Color3.new(1, 1, 1), Enum.Font.GothamBold, 9.5, 14; Instance.new("UICorner", skipTreeBtn).CornerRadius = UDim.new(0, 6)
-local clearSkipBtn = Instance.new("TextButton", treePage); clearSkipBtn.Size, clearSkipBtn.Position, clearSkipBtn.BackgroundColor3, clearSkipBtn.Text, clearSkipBtn.TextColor3, clearSkipBtn.Font, clearSkipBtn.TextSize, clearSkipBtn.ZIndex = UDim2.new(0.49, -2, 0, 28), UDim2.fromOffset(0.51 * 256, 34), Color3.fromRGB(37, 99, 235), "♻ إعادة المتخطاة", Color3.new(1, 1, 1), Enum.Font.GothamBold, 9.5, 14; Instance.new("UICorner", clearSkipBtn).CornerRadius = UDim.new(0, 6)
+local clearSkipBtn = Instance.new("TextButton", treePage); clearSkipBtn.Size, clearSkipBtn.Position, clearSkipBtn.BackgroundColor3, clearSkipBtn.Text, clearSkipBtn.TextColor3, clearSkipBtn.Font, clearSkipBtn.TextSize, clearSkipBtn.ZIndex = UDim2.new(0.49, -2, 0, 28), UDim2.fromOffset(0.51 * 264, 34), Color3.fromRGB(37, 99, 235), "♻ إعادة المتخطاة", Color3.new(1, 1, 1), Enum.Font.GothamBold, 9.5, 14; Instance.new("UICorner", clearSkipBtn).CornerRadius = UDim.new(0, 6)
 local treeStatsLbl = Instance.new("TextLabel", treePage); treeStatsLbl.Size, treeStatsLbl.Position, treeStatsLbl.BackgroundColor3, treeStatsLbl.Text, treeStatsLbl.TextColor3, treeStatsLbl.Font, treeStatsLbl.TextSize, treeStatsLbl.TextWrapped, treeStatsLbl.ZIndex = UDim2.new(1, 0, 1, -68), UDim2.fromOffset(0, 68), Color3.fromRGB(18, 21, 32), "• Strict Lock Chop (TreeZones)\n• تخطي تلقائي عند توقف الضرر", Color3.fromRGB(203, 213, 225), Enum.Font.GothamSemibold, 9.5, true, 13; Instance.new("UICorner", treeStatsLbl).CornerRadius = UDim.new(0, 7)
 
 local trainPage = Instance.new("Frame", panel); trainPage.Size, trainPage.Position, trainPage.BackgroundTransparency, trainPage.Visible, trainPage.ZIndex = UDim2.new(1, -10, 1, -115), UDim2.fromOffset(5, 111), 1, false, 12
@@ -1426,7 +1449,7 @@ local feedToggleBtn = Instance.new("TextButton", trainPage); feedToggleBtn.Size,
 local boostToggleBtn = Instance.new("TextButton", trainPage); boostToggleBtn.Size, boostToggleBtn.Position, boostToggleBtn.BackgroundColor3, boostToggleBtn.Text, boostToggleBtn.TextColor3, boostToggleBtn.Font, boostToggleBtn.TextSize, boostToggleBtn.ZIndex = UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 70), Color3.fromRGB(22, 163, 74), "⚡ تعزيز تلقائي (Full x-Boost): ON", Color3.new(1, 1, 1), Enum.Font.GothamBold, 9.5, 13; Instance.new("UICorner", boostToggleBtn).CornerRadius = UDim.new(0, 6)
 local trainStatsLbl = Instance.new("TextLabel", trainPage); trainStatsLbl.Size, trainStatsLbl.Position, trainStatsLbl.BackgroundColor3, trainStatsLbl.Text, trainStatsLbl.TextColor3, trainStatsLbl.Font, trainStatsLbl.TextSize, trainStatsLbl.TextWrapped, trainStatsLbl.ZIndex = UDim2.new(1, 0, 1, -106), UDim2.fromOffset(0, 106), Color3.fromRGB(18, 21, 32), "• Owner Lock: " .. player.Name .. "\n• وقفة جنب الخشب + Full x-Boost", Color3.fromRGB(203, 213, 225), Enum.Font.GothamSemibold, 9.5, true, 13; Instance.new("UICorner", trainStatsLbl).CornerRadius = UDim.new(0, 7)
 
--- ===== نافذة الإعدادات المنفصلة (Sphinx Settings Hub) =====
+-- ===== نافذة الإعدادات المنفصلة =====
 local I18N = {
 	EN = { Search = "Search", Chop = "Chop", Training = "Training", Feeding = "Feeding", PlayersSteal = "Players Steal", Player = "Player", AutoChop_T = "AutoChop", AutoChop_D = "Auto-chops trees in selected zone", InstantPrompt_T = "InstantPrompt", InstantPrompt_D = "Zero hold duration", AutoTrain_T = "AutoTrain", AutoTrain_D = "Stands at your training log", StopMut_T = "Stop training for mutations", StopMut_D = "Leaves log on mutation", AutoFeed_T = "AutoFeed", AutoFeed_D = "Auto-feeds your eggs", AutoBoost_T = "AutoBoost (Full x-Boost)", AutoBoost_D = "Triggers visible x-boost buttons", HideRunner_T = "HideRunner", HideRunner_D = "Hides character during steal", AntiAFK_T = "Anti-AFK", AntiAFK_D = "Prevents idle kick", FPSBoost_T = "FPS Boost", FPSBoost_D = "Disables shadows & particles", Noclip_T = "Auto Noclip", Noclip_D = "Disables collisions" },
 	AR = { Search = "بحث...", Chop = "تقطيع", Training = "تدريب", Feeding = "إطعام", PlayersSteal = "سرقة من اللاعبين", Player = "اللاعب", AutoChop_T = "تقطيع تلقائي", AutoChop_D = "يقطع الأشجار في المنطقة المحددة", InstantPrompt_T = "تفاعل فوري", InstantPrompt_D = "إلغاء وقت الانتظار", AutoTrain_T = "تدريب تلقائي", AutoTrain_D = "الوقوف عند خشب التدريب", StopMut_T = "إيقاف التدريب للطفرات", StopMut_D = "يغادر عند ظهور طفرة", AutoFeed_T = "إطعام تلقائي", AutoFeed_D = "يطعم بيضك تلقائياً", AutoBoost_T = "تعزيز تلقائي", AutoBoost_D = "يضغط أزرار المضاعفات", HideRunner_T = "إخفاء الشخصية", HideRunner_D = "يخفي الشخصية أثناء السرقة", AntiAFK_T = "منع الطرد", AntiAFK_D = "يمنع طردك من السيرفر", FPSBoost_T = "رفع الفريمات", FPSBoost_D = "يطفي الظلال والمؤثرات", Noclip_T = "اختراق تلقائي", Noclip_D = "يلغي التصادم" },
@@ -1533,11 +1556,11 @@ rebuildPlayersStealList = function()
 			local preview = Instance.new("Frame", row); preview.Size, preview.Position, preview.BackgroundColor3, preview.ZIndex = UDim2.fromOffset(44, 44), UDim2.new(0, 6, 0.5, -22), Color3.fromRGB(20, 22, 28), 67; Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 6)
 			attachFruitPreview(preview, { Name = entry.FruitName, Instance = entry.Tool, Image = entry.Image })
 			local zoneTag = entry.InsideHome and "[داخل بيته]" or "[خارج بيته]"
-			local pLbl = Instance.new("TextLabel", row); pLbl.Size, pLbl.Position, pLbl.BackgroundTransparency, pLbl.RichText, pLbl.Text, pLbl.TextColor3, pLbl.Font, pLbl.TextSize, pLbl.TextXAlignment, pLbl.TextTruncate, pLbl.ZIndex = UDim2.new(1, -138, 0, 18), UDim2.fromOffset(56, 5), 1, false, string.format("👤 %s %s", entry.PlayerName, zoneTag), Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 67
-			local fLbl = Instance.new("TextLabel", row); fLbl.Size, fLbl.Position, fLbl.BackgroundTransparency, fLbl.RichText, fLbl.Text, fLbl.TextColor3, fLbl.Font, fLbl.TextSize, fLbl.TextXAlignment, fLbl.TextTruncate, fLbl.ZIndex = UDim2.new(1, -138, 0, 16), UDim2.fromOffset(56, 23), 1, false, string.format("🍓 %s (%s)", entry.FruitName, entry.Rarity), Color3.fromRGB(250, 204, 21), Enum.Font.GothamSemibold, 9.5, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 67
-			local prLbl = Instance.new("TextLabel", row); prLbl.Size, prLbl.Position, prLbl.BackgroundTransparency, prLbl.RichText, prLbl.Text, prLbl.TextColor3, prLbl.Font, prLbl.TextSize, prLbl.TextXAlignment, prLbl.ZIndex = UDim2.new(1, -138, 0, 14), UDim2.fromOffset(56, 40), 1, false, string.format("💰 السعر: %s • %dm", entry.Price, entry.Distance), Color3.fromRGB(74, 222, 128), Enum.Font.GothamBold, 8.5, Enum.TextXAlignment.Left, 67
+			local pLbl = Instance.new("TextLabel", row); pLbl.Size, pLbl.Position, pLbl.BackgroundTransparency, pLbl.Text, pLbl.TextColor3, pLbl.Font, pLbl.TextSize, pLbl.TextXAlignment, pLbl.TextTruncate, pLbl.ZIndex = UDim2.new(1, -138, 0, 18), UDim2.fromOffset(56, 5), 1, string.format("👤 %s %s", entry.PlayerName, zoneTag), Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 67
+			local fLbl = Instance.new("TextLabel", row); fLbl.Size, fLbl.Position, fLbl.BackgroundTransparency, fLbl.Text, fLbl.TextColor3, fLbl.Font, fLbl.TextSize, fLbl.TextXAlignment, fLbl.TextTruncate, fLbl.ZIndex = UDim2.new(1, -138, 0, 16), UDim2.fromOffset(56, 23), 1, string.format("🍓 %s (%s)", entry.FruitName, entry.Rarity), Color3.fromRGB(250, 204, 21), Enum.Font.GothamSemibold, 9.5, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 67
+			local prLbl = Instance.new("TextLabel", row); prLbl.Size, prLbl.Position, prLbl.BackgroundTransparency, prLbl.Text, prLbl.TextColor3, prLbl.Font, prLbl.TextSize, prLbl.TextXAlignment, prLbl.ZIndex = UDim2.new(1, -138, 0, 14), UDim2.fromOffset(56, 40), 1, string.format("💰 %s • ✨ XP: %s • %dm", entry.Price, entry.XP or "—", entry.Distance), Color3.fromRGB(74, 222, 128), Enum.Font.GothamBold, 8.5, Enum.TextXAlignment.Left, 67
 			local stealBtn = Instance.new("TextButton", row); stealBtn.Size, stealBtn.Position, stealBtn.BackgroundColor3, stealBtn.Text, stealBtn.TextColor3, stealBtn.Font, stealBtn.TextSize, stealBtn.ZIndex = UDim2.fromOffset(74, 34), UDim2.new(1, -84, 0.5, -17), Color3.fromRGB(220, 38, 38), "⚡ سرقة", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 10.5, 67; Instance.new("UICorner", stealBtn).CornerRadius = UDim.new(0, 7)
-			stealBtn.MouseButton1Click:Connect(function() stealFromPlayer(entry) end)
+			stealBtn.MouseButton1Click:Connect(function() setStatus("استخدم تبويب اللاعبين للسرقة المباشرة") end)
 		end
 	end
 	if shown == 0 then
@@ -1601,18 +1624,22 @@ updateButtonsUI = function()
 end
 
 rebuildList = function(forceScan)
-	for _, c in ipairs(listFrame:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
 	local items = scanTargets(forceScan)
-	local show = math.min(#items, 25)
-	listFrame.CanvasSize = UDim2.fromOffset(0, math.max(1, show * 48))
+	if #items == 0 and #State.LastGoodTargets > 0 then
+		items = State.LastGoodTargets
+	end
+	for _, c in ipairs(listFrame:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
+	local show = math.min(#items, 120)
+	listFrame.CanvasSize = UDim2.fromOffset(0, math.max(1, show * 52))
 	for i = 1, show do
 		local it = items[i]
-		local row = Instance.new("Frame", listFrame); row.Size, row.BackgroundColor3, row.ZIndex = UDim2.new(1, -6, 0, 44), it.Fav and Color3.fromRGB(55, 45, 20) or Color3.fromRGB(28, 32, 48), 14; Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
-		local preview = Instance.new("Frame", row); preview.Size, preview.Position, preview.BackgroundColor3, preview.ZIndex = UDim2.fromOffset(36, 36), UDim2.new(0, 4, 0.5, -18), Color3.fromRGB(18, 21, 32), 15; Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 6)
+		local row = Instance.new("Frame", listFrame); row.Size, row.BackgroundColor3, row.ZIndex = UDim2.new(1, -6, 0, 48), it.Fav and Color3.fromRGB(55, 45, 20) or Color3.fromRGB(28, 32, 48), 14; Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+		local preview = Instance.new("Frame", row); preview.Size, preview.Position, preview.BackgroundColor3, preview.ZIndex = UDim2.fromOffset(40, 40), UDim2.new(0, 4, 0.5, -20), Color3.fromRGB(18, 21, 32), 15; Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 6)
 		attachFruitPreview(preview, it)
-		local lbl = Instance.new("TextLabel", row); lbl.Size, lbl.Position, lbl.BackgroundTransparency, lbl.RichText, lbl.Text, lbl.TextColor3, lbl.Font, lbl.TextSize, lbl.TextXAlignment, lbl.TextTruncate, lbl.ZIndex = UDim2.new(1, -124, 1, 0), UDim2.fromOffset(45, 0), 1, false, string.format("%s • %s • %dm", stripRichText(it.Name), stripRichText(it.Rate), it.Distance), Color3.new(1, 1, 1), Enum.Font.GothamBold, 9, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 15
-		local stealBtn = Instance.new("TextButton", row); stealBtn.Size, stealBtn.Position, stealBtn.BackgroundColor3, stealBtn.Text, stealBtn.TextColor3, stealBtn.Font, stealBtn.TextSize, stealBtn.ZIndex = UDim2.fromOffset(48, 26), UDim2.new(1, -78, 0.5, -13), Color3.fromRGB(22, 163, 74), "Steal", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 9, 15; Instance.new("UICorner", stealBtn).CornerRadius = UDim.new(0, 5)
-		local favBtn = Instance.new("TextButton", row); favBtn.Size, favBtn.Position, favBtn.BackgroundColor3, favBtn.Text, favBtn.TextColor3, favBtn.Font, favBtn.TextSize, favBtn.ZIndex = UDim2.fromOffset(22, 26), UDim2.new(1, -26, 0.5, -13), it.Fav and Color3.fromRGB(234, 179, 8) or Color3.fromRGB(51, 65, 85), it.Fav and "★" or "☆", Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, 15; Instance.new("UICorner", favBtn).CornerRadius = UDim.new(0, 5)
+		local nameLbl = Instance.new("TextLabel", row); nameLbl.Size, nameLbl.Position, nameLbl.BackgroundTransparency, nameLbl.Text, nameLbl.TextColor3, nameLbl.Font, nameLbl.TextSize, nameLbl.TextXAlignment, nameLbl.TextTruncate, nameLbl.ZIndex = UDim2.new(1, -130, 0, 20), UDim2.fromOffset(49, 4), 1, stripRichText(it.Name), Color3.new(1, 1, 1), Enum.Font.GothamBold, 10, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 15
+		local priceLbl = Instance.new("TextLabel", row); priceLbl.Size, priceLbl.Position, priceLbl.BackgroundTransparency, priceLbl.Text, priceLbl.TextColor3, priceLbl.Font, priceLbl.TextSize, priceLbl.TextXAlignment, priceLbl.TextTruncate, priceLbl.ZIndex = UDim2.new(1, -130, 0, 18), UDim2.fromOffset(49, 25), 1, string.format("💰 %s • ✨ XP: %s • %dm", stripRichText(it.Rate), stripRichText(it.XP or "—"), it.Distance), Color3.fromRGB(74, 222, 128), Enum.Font.GothamBold, 8.5, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 15
+		local stealBtn = Instance.new("TextButton", row); stealBtn.Size, stealBtn.Position, stealBtn.BackgroundColor3, stealBtn.Text, stealBtn.TextColor3, stealBtn.Font, stealBtn.TextSize, stealBtn.ZIndex = UDim2.fromOffset(48, 28), UDim2.new(1, -78, 0.5, -14), Color3.fromRGB(22, 163, 74), "Steal", Color3.new(1, 1, 1), Enum.Font.GothamBlack, 9, 15; Instance.new("UICorner", stealBtn).CornerRadius = UDim.new(0, 5)
+		local favBtn = Instance.new("TextButton", row); favBtn.Size, favBtn.Position, favBtn.BackgroundColor3, favBtn.Text, favBtn.TextColor3, favBtn.Font, favBtn.TextSize, favBtn.ZIndex = UDim2.fromOffset(22, 28), UDim2.new(1, -26, 0.5, -14), it.Fav and Color3.fromRGB(234, 179, 8) or Color3.fromRGB(51, 65, 85), it.Fav and "★" or "☆", Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, 15; Instance.new("UICorner", favBtn).CornerRadius = UDim.new(0, 5)
 		stealBtn.MouseButton1Click:Connect(function() stealTarget(it) end)
 		favBtn.MouseButton1Click:Connect(function() State.Favorites[it.Path] = not State.Favorites[it.Path]; State.LastInteract = os.clock(); rebuildList(false) end)
 	end
@@ -1687,7 +1714,7 @@ local function startWorker(runId)
 					stealTarget(nextItem)
 					while (State.Busy or State.Stealing) and State.AutoSteal and runId == State.RunId do RunService.Heartbeat:Wait() end
 					task.wait(0.35)
-				else State.AutoSteal = false; updateButtonsUI(); setNoclip(false); restoreCameraAndState(); setStatus("✅ انتهت جميع الفواكه الحقيقية"); break end
+				else State.AutoSteal = false; updateButtonsUI(); setNoclip(false); restoreCameraAndState(); setStatus("✅ انتهت الفواكه الأرضية"); break end
 			end
 		end
 		if not State.Stealing then setNoclip(false); resetMotion() end
@@ -1734,7 +1761,6 @@ showBtn.MouseButton1Click:Connect(function() State.Open, panel.Visible, showBtn.
 sortBtn.MouseButton1Click:Connect(function() State.SortMode = (State.SortMode == "Value") and "Dist" or "Value"; sortBtn.Text = (State.SortMode == "Value") and "Sort: Val" or "Sort: Dist"; rebuildList(false) end)
 autoBtn.MouseButton1Click:Connect(function() State.AutoSteal = not State.AutoSteal; if State.AutoSteal then table.clear(State.AttemptedSteal); State.AutoChop, State.AutoTrain, State.AutoFeed = false, false, false end; restartLoop(State.AutoSteal and "⚡ Auto Steal ON" or "⏹ Auto Steal OFF") end)
 decoyBtn.MouseButton1Click:Connect(function() State.DecoyMode = not State.DecoyMode; decoyBtn.Text = "Decoy: " .. (State.DecoyMode and "ON" or "OFF") end)
-eggsBtn.MouseButton1Click:Connect(function() State.EggsMode = (State.EggsMode == "All") and "NoEggs" or "All"; eggsBtn.Text = "Eggs: " .. State.EggsMode; rebuildList(true) end)
 stopBtn.MouseButton1Click:Connect(function() State.AutoSteal, State.AutoChop, State.AutoTrain, State.AutoFeed, State.Stealing = false, false, false, false, false; State.StealToken += 1; restartLoop("⏹ Stopped"); restoreCameraAndState() end)
 
 player.Idled:Connect(function() if State.AntiAFK then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.zero) end) end end)
